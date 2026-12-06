@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
   <rect width="300" height="400" fill="black"/>
   <g fill="white" font-family="Georgia, serif" font-style="italic" font-weight="bold">
-    <text x="140" y="44" text-anchor="middle" font-size="30">WebGL Water</text>
+    <text x="140" y="44" text-anchor="middle" font-size="30">OpenGL Water</text>
     <text x="0" y="112" font-size="17">Interactions</text>
     <text x="0" y="267" font-size="17">Features</text>
   </g>
   <g fill="white" font-family="Arial, sans-serif" font-size="13">
-    <text x="0" y="76">Made by Evan Wallace · Native OpenGL port</text>
+    <text x="0" y="76">Based on Evan Wallace’s WebGL Water</text>
     <text x="4" y="139">•   Draw on the water to make ripples</text>
     <text x="4" y="157">•   Drag the background to rotate the camera</text>
     <text x="4" y="175">•   Press Space to pause and unpause</text>

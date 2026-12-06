@@ -291,7 +291,7 @@ int main(int argc, char **argv) {
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
     glfwWindowHint(GLFW_SAMPLES, 4);
     glfwWindowHint(GLFW_VISIBLE, testing ? GLFW_FALSE : GLFW_TRUE);
-    GLFWwindow *window = glfwCreateWindow(1200, 720, "WebGL Water — Native OpenGL", NULL, NULL);
+    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water", NULL, NULL);
     if (!window) { glfwTerminate(); return 1; }
     glfwMakeContextCurrent(window);
     if (!gladLoadGL((GLADloadfunc)glfwGetProcAddress)) {

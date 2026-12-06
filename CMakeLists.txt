@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(WebGLWater VERSION 1.0 LANGUAGES C)
+project(OpenGLWater VERSION 1.0.1 LANGUAGES C)
 if(APPLE)
     enable_language(OBJC)
 endif()
@@ -44,8 +44,8 @@ file(CONFIGURE OUTPUT resources.h CONTENT "@resources@" @ONLY)
 
 add_executable(water MACOSX_BUNDLE main.c render.c mesh.c)
 set_target_properties(water PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES
-    MACOSX_BUNDLE_BUNDLE_NAME "WebGL Water" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.native"
-    MACOSX_BUNDLE_BUNDLE_VERSION "1" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.native"
+    MACOSX_BUNDLE_BUNDLE_VERSION "2" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 if(APPLE)
     target_sources(water PRIVATE frame_pacing_mac.m)
     set_source_files_properties(frame_pacing_mac.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
