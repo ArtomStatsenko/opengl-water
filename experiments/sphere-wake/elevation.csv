@@ -1,0 +1,7 @@
+stage,speed,peak,trough,max_abs_mean
+base,slow,0.0776533,-0.0471148,0.0
+section,slow,0.0638031,-0.0668009,0.0
+waves,slow,0.0713613,-0.0887636,0.0
+base,fast,0.267874,-0.1147455,0.0
+section,fast,0.2229705,-0.2254913,0.0
+waves,fast,0.2244231,-0.2343099,0.0

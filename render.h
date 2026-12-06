@@ -10,8 +10,8 @@ typedef struct {
 
 void render_init(void);
 void water_drop(float x, float z, float radius, float strength);
-void water_displace(const vec3 previous, const Scene *scene);
-void water_step(void);
+void water_update(const vec3 previous, const vec3 center, float radius, float dt);
+void water_ripples(const vec3 previous, const vec3 center, float radius, float elapsed);
 void water_normals(void);
 void render_caustics(const Scene *scene);
 void render_frame(const Scene *scene);

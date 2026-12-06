@@ -1,0 +1,804 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -42,9 +42,9 @@
+ endforeach()
+ file(CONFIGURE OUTPUT resources.h CONTENT "@resources@" @ONLY)
+ 
+-add_executable(water MACOSX_BUNDLE main.c render.c mesh.c)
++add_executable(water MACOSX_BUNDLE main.c render.c mesh.c view_cube.c)
+ set_target_properties(water PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES
+-    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water - Surface Wake" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.surface-wake"
++    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water - View Cube" MACOSX_BUNDLE_GUI_IDENTIFIER "local.opengl-water.view-cube"
+     MACOSX_BUNDLE_BUNDLE_VERSION "2" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+ if(APPLE)
+     target_sources(water PRIVATE frame_pacing_mac.m)
+--- a/README.md
++++ b/README.md
+@@ -28,6 +28,9 @@
+ | --- | --- |
+ | Click or drag on the water | Make ripples |
+ | Drag the sphere | Move it through the water |
++| Click a labeled face of the view cube | Look straight at that side. Select TOP for an overhead view |
++| Click an edge or corner of the view cube | Look along the corresponding diagonal |
++| Drag the view cube | Orbit the pool from any camera angle |
+ | Drag the background | Orbit the camera above or below the surface |
+ | Space | Pause or resume the simulation |
+ | G | Toggle gravity and buoyancy for the sphere |
+diff --git a/assets/view_cube_labels.jpg b/assets/view_cube_labels.jpg
+new file mode 100644
+index 0000000000000000000000000000000000000000..7609d5f2490385eebef9068d678cfb21363bd6e7
+GIT binary patch
+literal 22409
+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
+zo#7<AjakJPeL<?BAD-%0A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
+
+literal 0
+HcmV?d00001
+
+--- a/main.c
++++ b/main.c
+@@ -1,5 +1,6 @@
+ // Camera, sphere physics and picking adapted from WebGL Water by Evan Wallace (MIT).
+ #include "render.h"
++#include "view_cube.h"
+ #include "frame_pacing.h"
+ #include <glad/gl.h>
+ #include <math.h>
+@@ -10,7 +11,7 @@
+ #include <string.h>
+ #include <time.h>
+ 
+-typedef enum { IDLE, RIPPLE, MOVE_BALL, ORBIT } Drag;
++typedef enum { IDLE, RIPPLE, MOVE_BALL, ORBIT, CUBE_PRESS, CUBE_ORBIT } Drag;
+ static Scene scene = {.center = {-.4f, 0.f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3}};
+ static vec3 previous = {-.4f, 0.f, .2f}, velocity, plane_normal, previous_hit;
+ static mat4x4 inverse_mvp;
+@@ -20,6 +21,8 @@
+ static int scene_width, window_height;
+ static double last_x, last_y;
+ static Drag drag;
++static ViewCube cube;
++static vec3 pressed_direction;
+ static bool paused, gravity, aiming_light;
+ 
+ static float clamp(float x, float low, float high) {
+@@ -29,8 +32,10 @@
+ static void camera(void) {
+     mat4x4 view, projection, inverse_view;
+     mat4x4_translate(view, 0, 0, -4);
+-    mat4x4_rotate_X(view, view, -pitch * radians);
+-    mat4x4_rotate_Y(view, view, -yaw * radians);
++    mat4x4_identity(cube.rotation);
++    mat4x4_rotate_X(cube.rotation, cube.rotation, -pitch * radians);
++    mat4x4_rotate_Y(cube.rotation, cube.rotation, -yaw * radians);
++    mat4x4_mul(view, view, cube.rotation);
+     mat4x4_translate_in_place(view, 0, .5f, 0);
+     mat4x4_invert(inverse_view, view);
+     vec3_dup(scene.eye, inverse_view[3]);
+@@ -49,6 +54,7 @@
+     scene.scene_pixels = (int)lround((double)scene_width/width*scene.fb_width);
+     scene.panel_pixels = (int)lround((double)panel/width*scene.fb_width);
+     scene.panel_height = (int)lround((double)panel*4/3/window_height*scene.fb_height);
++    view_cube_layout(&cube, scene_width, window_height);
+     camera();
+     return true;
+ }
+@@ -68,6 +74,10 @@
+ }
+ 
+ static void move_pointer(double x, double y) {
++    if (drag == CUBE_PRESS) {
++        if (hypot(x-last_x, y-last_y) < 4.) return;
++        drag = CUBE_ORBIT;
++    }
+     vec3 ray, hit, offset;
+     ray_for_pixel(ray, x, y);
+     if (drag == RIPPLE && fabsf(ray[1]) > 1e-6f) {
+@@ -85,7 +95,7 @@
+         for (int i = 0; i < 3; ++i)
+             scene.center[i] = clamp(scene.center[i], scene.radius-1.f, i == 1 ? 10.f : 1.f-scene.radius);
+         vec3_dup(previous_hit, hit);
+-    } else if (drag == ORBIT) {
++    } else if (drag == ORBIT || drag == CUBE_ORBIT) {
+         yaw -= (float)(x-last_x);
+         pitch = clamp(pitch-(float)(y-last_y), -89.999f, 89.999f);
+         camera();
+@@ -99,6 +109,10 @@
+     if (x >= scene_width || x < 0 || y < 0 || y >= window_height) return;
+     last_x = x;
+     last_y = y;
++    if (view_cube_hit(&cube, x, y, pressed_direction)) {
++        drag = CUBE_PRESS;
++        return;
++    }
+     vec3 ray, offset;
+     ray_for_pixel(ray, x, y);
+     vec3_sub(offset, scene.eye, scene.center);
+@@ -127,12 +141,24 @@
+     if (drag != IDLE && layout(window)) move_pointer(x, y);
+ }
+ 
++static void finish_drag(double x, double y) {
++    if (drag == CUBE_PRESS && hypot(x-last_x,y-last_y) < 4.) {
++        vec3 dir;
++        vec3_norm(dir, pressed_direction);
++        yaw = dir[0] || dir[2] ? atan2f(dir[0], dir[2])/radians : 0;
++        pitch = -asinf(clamp(dir[1],-1,1))/radians;
++        camera();
++        if (aiming_light) aim_light();
++    }
++    drag = IDLE;
++}
++
+ static void mouse(GLFWwindow *window, int button, int action, int mods) {
+     (void)mods;
+     if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+-    if (action == GLFW_RELEASE) { drag = IDLE; return; }
+     double x, y;
+     glfwGetCursorPos(window, &x, &y);
++    if (action == GLFW_RELEASE) { finish_drag(x, y); return; }
+     if (layout(window)) start_drag(x, y);
+ }
+ 
+@@ -211,6 +237,14 @@
+     render_frame(&scene);
+ }
+ 
++static void draw_view_cube(GLFWwindow *window) {
++    double x, y;
++    vec3 hover = {0,0,0};
++    glfwGetCursorPos(window, &x, &y);
++    if (drag == IDLE || drag == CUBE_PRESS) view_cube_hit(&cube, x, y, hover);
++    render_view_cube(&cube, scene_width, window_height, scene.scene_pixels, scene.fb_height, hover);
++}
++
+ static void pixel_for_point(const vec3 point, double *x, double *y) {
+     vec4 world = {point[0], point[1], point[2], 1}, clip;
+     mat4x4_mul_vec4(clip, scene.mvp, world);
+@@ -246,9 +280,65 @@
+ 
+ #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Failed: %s\n", #expr); return 1; } } while (0)
+ 
++static int test_view_cube(GLFWwindow *window) {
++    const float saved_yaw = yaw, saved_pitch = pitch;
++    const double cx = cube.left + .5*cube.size, cy = cube.top + .5*cube.size, scale = cube.size/3.6;
++    const float height = water_height(128,128);
++    vec3 sphere;
++    vec3_dup(sphere, scene.center);
++    // Project a selectable point for every face, edge and corner into logical window coordinates.
++    for (int x = -1; x <= 1; ++x) for (int y = -1; y <= 1; ++y) for (int z = -1; z <= 1; ++z) {
++        if (!x && !y && !z) continue;
++        vec3 direction = {(float)x,(float)y,(float)z};
++        vec3 unit;
++        vec3_norm(unit,direction);
++        yaw = atan2f(unit[0],unit[2])/radians + 7;
++        pitch = clamp(-asinf(unit[1])/radians + 8, -84,84);
++        camera();
++        vec4 point = {.85f*x,.85f*y,.85f*z,0}, screen;
++        int face = x ? 0 : (y ? 1 : 2);
++        point[face] = direction[face];
++        mat4x4_mul_vec4(screen,cube.rotation,point);
++        double mx = cx + scale*screen[0], my = cy - scale*screen[1];
++        start_drag(mx,my);
++        CHECK(drag == CUBE_PRESS && pressed_direction[0] == x && pressed_direction[1] == y && pressed_direction[2] == z);
++        finish_drag(mx,my);
++        vec3 eye = {scene.eye[0],scene.eye[1]+.5f,scene.eye[2]};
++        vec3_norm(eye,eye);
++        CHECK(vec3_mul_inner(eye,unit) > .9999f);
++    }
++    yaw = pitch = 0;
++    camera();
++    // Background around the cube stays available for scene gestures.
++    vec3 direction;
++    CHECK(!view_cube_hit(&cube,cx,cy-1.4*scale,direction));
++    start_drag(cx,cy-1.4*scale);
++    CHECK(drag == ORBIT);
++    finish_drag(cx,cy-1.4*scale);
++    // Re-selecting the front face keeps the front view.
++    start_drag(cx,cy);
++    finish_drag(cx+1,cy+1);
++    CHECK(yaw == 0 && pitch == 0);
++    start_drag(cx,cy);
++    cursor(window,cx+20,cy+15);
++    CHECK(drag == CUBE_ORBIT && yaw < -19 && pitch < -14);
++    float dragged_yaw = yaw;
++    finish_drag(cx+20,cy+15);
++    CHECK(drag == IDLE && yaw == dragged_yaw);
++    start_drag(cx,cy);
++    focus(window,GLFW_FALSE);
++    finish_drag(cx,cy);
++    CHECK(yaw == dragged_yaw && water_height(128,128) == height);
++    CHECK(scene.center[0] == sphere[0] && scene.center[1] == sphere[1] && scene.center[2] == sphere[2]);
++    yaw = saved_yaw; pitch = saved_pitch;
++    camera();
++    return 0;
++}
++
+ static int self_test(GLFWwindow *window, const char *capture) {
+     for (int i = 0; i < 20; ++i) update(1.f/60);
+     draw();
++    draw_view_cube(window);
+     CHECK(check_frame(capture));
+     key(window, GLFW_KEY_SPACE, 0, GLFW_PRESS, 0);
+     double x, y;
+@@ -283,6 +373,7 @@
+     CHECK(check_frame(NULL));
+     key(window, GLFW_KEY_L, 0, GLFW_RELEASE, 0);
+     CHECK(!aiming_light && glGetError() == GL_NO_ERROR);
++    CHECK(test_view_cube(window) == 0);
+     frame_pacing_start(window);
+     glfwPostEmptyEvent();
+     CHECK(frame_pacing_wait(true));
+@@ -317,7 +408,7 @@
+     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+     glfwWindowHint(GLFW_SAMPLES, 4);
+     glfwWindowHint(GLFW_VISIBLE, (testing || wake_test) ? GLFW_FALSE : GLFW_TRUE);
+-    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water - Surface Wake", NULL, NULL);
++    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water – View Cube", NULL, NULL);
+     if (!window) { glfwTerminate(); return 1; }
+     glfwMakeContextCurrent(window);
+     if (!gladLoadGL((GLADloadfunc)glfwGetProcAddress)) {
+@@ -350,6 +441,7 @@
+             update((float)(now-previous_time));
+             previous_time = now;
+             draw();
++            draw_view_cube(window);
+             glfwSwapBuffers(window);
+         }
+         frame_pacing_stop();
+--- a/render.c
++++ b/render.c
+@@ -1,6 +1,7 @@
+ // WebGL Water, adapted from Evan Wallace's MIT-licensed renderer and simulation.
+ #define GLAD_GL_IMPLEMENTATION
+ #include "mesh.h"
++#include "view_cube.h"
+ #include "render.h"
+ #include "resources.h"
+ #include <math.h>
+@@ -10,6 +11,8 @@
+ 
+ enum { WATER_SIZE = 256, CAUSTIC_SIZE = 1024 };
+ static Mesh quad, surface, pool, ball;
++static GLuint cube_program, cube_labels;
++static GLint cube_rotation, cube_hover;
+ static GLuint framebuffer, state[2], current, normal_map, caustics, tiles, sky, help;
+ static GLuint drop_program, step_program, normal_program, displace_program;
+ static GLuint ripple_program, fine_state[2], fine_index;
+@@ -133,6 +136,14 @@
+     caustic_program = program("caustics", caustics_vert, caustics_frag, scene_glsl, scene_glsl, "");
+     help_program = program("help", pass_vert,
+         "in vec2 coord; uniform sampler2D panel; void main() { color = texture(panel, coord); }", "", "", "");
++
++    cube_program = program("view cube", pass_vert, view_cube_frag, "", "", "");
++    cube_rotation = glGetUniformLocation(cube_program, "rotation");
++    cube_hover = glGetUniformLocation(cube_program, "hover");
++    cube_labels = texture(GL_TEXTURE_2D, GL_CLAMP_TO_EDGE);
++    upload_jpeg(GL_TEXTURE_2D, view_cube_labels_jpg, sizeof(view_cube_labels_jpg));
++    glGenerateMipmap(GL_TEXTURE_2D);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+ 
+     glGenFramebuffers(1, &framebuffer);
+     state[0] = render_texture(GL_RGBA32F, WATER_SIZE);
+@@ -288,3 +299,19 @@
+     glUseProgram(help_program);
+     mesh_draw(quad);
+ }
++
++void render_view_cube(const ViewCube *cube, int width, int height, int pixel_width,
++                      int pixel_height, const vec3 hover) {
++    if (!cube->size) return;
++    float scale_x = (float)pixel_width / width, scale_y = (float)pixel_height / height;
++    glViewport((int)lroundf(cube->left*scale_x), (int)lroundf((height-cube->top-cube->size)*scale_y),
++               (int)lroundf(cube->size*scale_x), (int)lroundf(cube->size*scale_y));
++    glUseProgram(cube_program);
++    glUniformMatrix4fv(cube_rotation, 1, GL_FALSE, &cube->rotation[0][0]);
++    glUniform3fv(cube_hover, 1, hover);
++    bind_texture(0, GL_TEXTURE_2D, cube_labels);
++    glEnable(GL_BLEND);
++    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
++    mesh_draw(quad);
++    glDisable(GL_BLEND);
++}
+diff --git a/shaders/view_cube.frag b/shaders/view_cube.frag
+new file mode 100644
+index 0000000..e5a5fdd
+--- /dev/null
++++ b/shaders/view_cube.frag
+@@ -0,0 +1,46 @@
++uniform mat4 rotation;
++uniform sampler2D labels;
++uniform vec3 hover;
++in vec2 coord;
++
++void main() {
++    vec2 p = (coord-.5)*3.6;
++    mat3 viewToWorld = transpose(mat3(rotation));
++    vec3 base = viewToWorld*vec3(p,0.);
++    vec3 toward = viewToWorld*vec3(0.,0.,1.);
++    float depth = 10.;
++    int face = 0;
++    for (int axis=0; axis<3; ++axis) {
++        if (abs(toward[axis]) < .00001) continue;
++        float t = (sign(toward[axis])-base[axis])/toward[axis];
++        if (t < depth) { depth=t; face=axis; }
++    }
++    vec3 hit = base + depth*toward;
++    if (any(greaterThan(abs(hit),vec3(1.0001)))) discard;
++
++    float side = sign(toward[face]);
++    vec2 uv = face==0 ? vec2(-side*hit.z,hit.y) :
++              face==1 ? vec2(hit.x,-side*hit.z) : vec2(side*hit.x,hit.y);
++    float labelUp = face==1 ? -side*rotation[2].y : rotation[1].y;
++    if (labelUp < 0.) uv = -uv;
++
++    vec3 region = sign(hit)*step(vec3(.72001),abs(hit));
++    bool hovered = any(notEqual(hover,vec3(0.)));
++    vec3 fill = face==1 ? vec3(.46,.52,.55) :
++                face==0 ? vec3(.28,.34,.38) : vec3(.35,.41,.45);
++    if (hovered) {
++        // Reveal the edge and corner targets as the pointer enters the cube.
++        vec2 lines = 1.-smoothstep(vec2(0.), max(fwidth(uv),vec2(.012)), abs(abs(uv)-.72));
++        fill *= 1.-.24*max(lines.x,lines.y);
++        if (all(equal(region,hover))) fill = mix(fill,vec3(.36,.80,.86),.66);
++    }
++    float edge = max(abs(uv.x),abs(uv.y));
++    fill = mix(fill,vec3(.72,.78,.81),.75*smoothstep(.969,1.,edge));
++    vec2 textUV = uv/vec2(1.69,.71)+.5;
++    if (all(greaterThan(textUV,vec2(0.))) && all(lessThan(textUV,vec2(1.)))) {
++        int row = 2*face+(side<0.?1:0);
++        vec2 atlas = vec2(textUV.x, (5.-float(row)+textUV.y)/6.);
++        fill = mix(fill,vec3(.97,.99,1.),textureLod(labels,atlas,1.).r);
++    }
++    color = vec4(fill,hovered ? 1. : .90);
++}
+diff --git a/view_cube.c b/view_cube.c
+new file mode 100644
+index 0000000..6c6a972
+--- /dev/null
++++ b/view_cube.c
+@@ -0,0 +1,35 @@
++#include "view_cube.h"
++#include <math.h>
++
++void view_cube_layout(ViewCube *cube, int width, int height) {
++    cube->size = (int)fminf(118, .42f * fminf(width, height));
++    if (cube->size < 54) cube->size = 0;
++    cube->top = 10;
++    cube->left = width - cube->size - 10;
++}
++
++// Intersect the same orthographic unit cube drawn by view_cube.frag.
++bool view_cube_hit(const ViewCube *cube, double x, double y, vec3 direction) {
++    direction[0] = direction[1] = direction[2] = 0;
++    if (!cube->size) return false;
++    float px = (float)((x-cube->left)/cube->size - .5) * 3.6f;
++    float py = (float)(.5 - (y-cube->top)/cube->size) * 3.6f;
++    if (fabsf(px) > 1.74f || fabsf(py) > 1.74f) return false;
++
++    float depth = 10.f;
++    vec3 origin;
++    for (int axis = 0; axis < 3; ++axis) {
++        const float *basis = cube->rotation[axis];
++        origin[axis] = basis[0]*px + basis[1]*py;
++        if (fabsf(basis[2]) > .00001f)
++            depth = fminf(depth, (copysignf(1.f,basis[2])-origin[axis])/basis[2]);
++    }
++    vec3 hit;
++    for (int axis = 0; axis < 3; ++axis) {
++        hit[axis] = origin[axis] + depth*cube->rotation[axis][2];
++        if (fabsf(hit[axis]) > 1.0001f) return false;
++    }
++    for (int axis = 0; axis < 3; ++axis)
++        if (fabsf(hit[axis]) > .72f) direction[axis] = copysignf(1.f,hit[axis]);
++    return true;
++}
+diff --git a/view_cube.h b/view_cube.h
+new file mode 100644
+index 0000000..27747a1
+--- /dev/null
++++ b/view_cube.h
+@@ -0,0 +1,14 @@
++#pragma once
++#include <linmath.h>
++#include <stdbool.h>
++
++// Logical window coordinates for input; rotation maps world directions into camera space.
++typedef struct {
++    int left, top, size;
++    mat4x4 rotation;
++} ViewCube;
++
++void view_cube_layout(ViewCube *cube, int width, int height);
++bool view_cube_hit(const ViewCube *cube, double x, double y, vec3 direction);
++void render_view_cube(const ViewCube *cube, int width, int height, int pixel_width,
++                      int pixel_height, const vec3 hover);

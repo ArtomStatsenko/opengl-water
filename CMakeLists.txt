@@ -42,9 +42,9 @@ foreach(path IN LISTS shaders images)
 endforeach()
 file(CONFIGURE OUTPUT resources.h CONTENT "@resources@" @ONLY)
 
-add_executable(water MACOSX_BUNDLE main.c render.c mesh.c)
+add_executable(water MACOSX_BUNDLE main.c render.c mesh.c view_cube.c)
 set_target_properties(water PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES
-    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.native"
+    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water - View Cube" MACOSX_BUNDLE_GUI_IDENTIFIER "local.opengl-water.view-cube"
     MACOSX_BUNDLE_BUNDLE_VERSION "2" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 if(APPLE)
     target_sources(water PRIVATE frame_pacing_mac.m)
@@ -72,3 +72,8 @@ endif()
 enable_testing()
 add_test(NAME water-interaction-and-render COMMAND water --self-test)
 set_tests_properties(water-interaction-and-render PROPERTIES TIMEOUT 30)
+
+foreach(speed slow fast)
+    add_test(NAME wake-appearance-${speed} COMMAND water --wake-test ${speed})
+    set_tests_properties(wake-appearance-${speed} PROPERTIES TIMEOUT 30)
+endforeach()

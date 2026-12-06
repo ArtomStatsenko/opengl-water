@@ -1,0 +1,332 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -44,7 +44,7 @@
+ 
+ add_executable(water MACOSX_BUNDLE main.c render.c mesh.c)
+ set_target_properties(water PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES
+-    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water - Dispersive Wake" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.dispersive-wake"
++    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water - Surface Wake" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.surface-wake"
+     MACOSX_BUNDLE_BUNDLE_VERSION "2" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+ if(APPLE)
+     target_sources(water PRIVATE frame_pacing_mac.m)
+@@ -72,3 +72,8 @@
+ enable_testing()
+ add_test(NAME water-interaction-and-render COMMAND water --self-test)
+ set_tests_properties(water-interaction-and-render PROPERTIES TIMEOUT 30)
++
++foreach(speed slow fast)
++    add_test(NAME wake-appearance-${speed} COMMAND water --wake-test ${speed})
++    set_tests_properties(wake-appearance-${speed} PROPERTIES TIMEOUT 30)
++endforeach()
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+-# OpenGL Water — Dispersive Wake
++# OpenGL Water — Surface Wake
+ 
+-The moving sphere blocks a depth-weighted fraction of each cell face according to its submerged section. A separate linear wave field adds dispersive gravity waves to the rendered height, normals and caustics. Drag the half-submerged sphere sideways to see the wake. The reference measurements and public download below describe the original release.
++A slow tow leaves a faint wake. At speed the sphere rides deeper and leaves short, alternating ripples behind it. The native renderer uses the same 256 × 256 surface fields at both speeds. The public download and performance table below describe the original release. Use the `--wake-test slow` and `--wake-test fast` options to replay the comparison views.
+ 
+ ![A sphere is dragged through the pool, sending ripples across the water.](docs/sphere-ripples.gif)
+ 
+--- a/main.c
++++ b/main.c
+@@ -14,6 +14,7 @@
+ static Scene scene = {.center = {-.4f, 0.f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3}};
+ static vec3 previous = {-.4f, 0.f, .2f}, velocity, plane_normal, previous_hit;
+ static mat4x4 inverse_mvp;
++static float towDip;
+ static float pitch = -25.f, yaw = -200.5f;
+ static const float radians = .017453292519943295f;
+ static int scene_width, window_height;
+@@ -166,6 +167,14 @@
+             velocity[1] = fabsf(velocity[1])*.7f;
+         }
+     }
++    // A surface-towed sphere rides lower at speed (KAUST Fig. 3b-d).
++    const float vx = (scene.center[0]-previous[0])/dt, vz = (scene.center[2]-previous[2])/dt;
++    const float restY = scene.center[1] + towDip;
++    const float atSurface = clamp(1.f-fabsf(restY)/scene.radius, 0.f, 1.f);
++    const float froudeSquared = (vx*vx + vz*vz)/(7.f*scene.radius);
++    const float targetDip = scene.radius * atSurface * fminf(.34f, .30f*froudeSquared);
++    towDip += (targetDip-towDip) * (1.f-expf(-dt/.12f));
++    scene.center[1] = fmaxf(scene.radius-1.f, restY-towDip);
+     // The explicit pressure step on a 256-square pool needs short, bounded timesteps.
+     float elapsed = fminf(dt, .05f);
+     int steps = (int)ceilf(elapsed * 340.f);
+@@ -287,21 +296,28 @@
+     fprintf(stderr, "GLFW %d: %s\n", code, message);
+ }
+ 
++#include "wake_appearance_test.h"
++
+ int main(int argc, char **argv) {
+     bool testing = argc >= 2 && strcmp(argv[1], "--self-test") == 0;
+-    if ((!testing && argc > 1) || argc > 3) {
+-        fprintf(stderr, "Usage: %s [--self-test [frame.ppm]]\n", argv[0]);
++    bool wake_test = (argc == 3 || argc == 4) && !strcmp(argv[1], "--wake-test") &&
++                     (!strcmp(argv[2], "slow") || !strcmp(argv[2], "fast"));
++    if (!wake_test && ((!testing && argc > 1) || argc > 3)) {
++        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm]]\n", argv[0]);
+         return 2;
+     }
+     glfwSetErrorCallback(glfw_error);
++#ifdef __APPLE__
++    if (wake_test) glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
++#endif
+     if (!glfwInit()) return 1;
+     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+     glfwWindowHint(GLFW_SAMPLES, 4);
+-    glfwWindowHint(GLFW_VISIBLE, testing ? GLFW_FALSE : GLFW_TRUE);
+-    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water - Dispersive Wake", NULL, NULL);
++    glfwWindowHint(GLFW_VISIBLE, (testing || wake_test) ? GLFW_FALSE : GLFW_TRUE);
++    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water - Surface Wake", NULL, NULL);
+     if (!window) { glfwTerminate(); return 1; }
+     glfwMakeContextCurrent(window);
+     if (!gladLoadGL((GLADloadfunc)glfwGetProcAddress)) {
+@@ -309,15 +325,17 @@
+         glfwTerminate();
+         return 1;
+     }
+-    if (testing) glfwSwapInterval(0);
++    if (testing || wake_test) glfwSwapInterval(0);
+     glfwSetKeyCallback(window, key);
+     glfwSetCursorPosCallback(window, cursor);
+     glfwSetMouseButtonCallback(window, mouse);
+     glfwSetWindowFocusCallback(window, focus);
+     render_init();
+-    seed_water(testing ? 1u : (uint32_t)time(NULL));
++    if (!wake_test) seed_water(testing ? 1u : (uint32_t)time(NULL));
+     int result = 0;
+-    if (testing) {
++    if (wake_test) {
++        result = wake_appearance_test(window, !strcmp(argv[2], "fast"), argc == 4 ? argv[3] : NULL);
++    } else if (testing) {
+         result = layout(window) ? self_test(window, argc == 3 ? argv[2] : NULL) : 1;
+     } else {
+         frame_pacing_start(window);
+--- a/render.c
++++ b/render.c
+@@ -123,7 +123,7 @@
+ 
+     drop_program = program("drop", pass_vert, drop_frag, "", "", "");
+     step_program = program("waves", pass_vert, step_frag, "", section_glsl, "");
+-    ripple_program = program("dispersive waterline waves", pass_vert, ripples_frag, "", "", "");
++    ripple_program = program("dispersive waterline waves", pass_vert, ripples_frag, "", section_glsl, "");
+     normal_program = program("normals", pass_vert, normal_frag, "", "", "");
+     displace_program = program("displacement", pass_vert, displace_frag, "", section_glsl, "");
+     surface_program[0] = program("surface", surface_vert, surface_frag, "", scene_glsl, "");
+@@ -200,7 +200,13 @@
+ void water_ripples(const vec3 previous, const vec3 center, float radius, float elapsed) {
+     int steps = (int)ceilf(elapsed * 110.f);
+     if (steps < 1) return;
++    // Alternate the aft ripples by distance travelled along the waterline.
++    // Keeping phase on the CPU avoids evaluating a sine per water-grid sample.
++    static float wakePhase;
++    float distance = hypotf(center[0] - previous[0], center[2] - previous[2]);
++    float phaseStep = 6.2831853f * distance / (2.f * radius * steps);
+     glUseProgram(ripple_program);
++    GLint pulse = glGetUniformLocation(ripple_program, "wakePulse");
+     glUniform1f(glGetUniformLocation(ripple_program, "dt"), elapsed/steps);
+     glUniform1f(glGetUniformLocation(ripple_program, "radius"), radius);
+     vec3 start, end;
+@@ -208,6 +214,8 @@
+     for (int i = 1; i <= steps; i++) {
+         for (int axis = 0; axis < 3; axis++)
+             end[axis] = previous[axis] + ((float)i/steps)*(center[axis]-previous[axis]);
++        glUniform1f(pulse, sinf(wakePhase + .5f * phaseStep));
++        wakePhase = fmodf(wakePhase + phaseStep, 6.2831853f);
+         glUniform3fv(glGetUniformLocation(ripple_program, "oldCenter"), 1, start);
+         glUniform3fv(glGetUniformLocation(ripple_program, "newCenter"), 1, end);
+         target(fine_state[1-fine_index], WATER_SIZE);
+--- a/shaders/displace.frag
++++ b/shaders/displace.frag
+@@ -29,7 +29,7 @@
+   vec2 p = 2.*coord-1.;
+   vec3 center = .5*(oldCenter + newCenter);
+   vec2 offset = p-center.xz;
+-  vec2 body = transportVelocity(oldCenter,newCenter,dt);
++  vec2 body = transportVelocity(oldCenter,newCenter,dt,radius);
+   velocity.x += normalSlip(offset + vec2(.5*spacing,0), body-vec2(velocity.x,xFace.y),
+                            center.y,radius,spacing,dt,0);
+   velocity.y += normalSlip(offset + vec2(0,.5*spacing), body-vec2(zFace.x,velocity.y),
+--- a/shaders/normal.frag
++++ b/shaders/normal.frag
+@@ -5,8 +5,9 @@
+ void main() {
+     vec4 info=texture(state,coord);
+     info.r+=texture(fineState,coord).r;
+-    vec3 dx=vec3(delta.x,heightAt(coord+vec2(delta.x,0))-info.r,0.);
+-    vec3 dz=vec3(0.,heightAt(coord+vec2(0,delta.y))-info.r,delta.y);
+-    info.ba=normalize(cross(dz,dx)).xz;
+-    color=info;
++    // Grid coordinates span two world units. Center the slope on this vertex.
++    float slopeX = (heightAt(coord + vec2(delta.x, 0)) - heightAt(coord - vec2(delta.x, 0))) / (4.0 * delta.x);
++    float slopeZ = (heightAt(coord + vec2(0, delta.y)) - heightAt(coord - vec2(0, delta.y))) / (4.0 * delta.y);
++    info.ba = normalize(vec3(-slopeX, 1.0, -slopeZ)).xz;
++    color = info;
+ }
+--- a/shaders/ripples.frag
++++ b/shaders/ripples.frag
+@@ -2,7 +2,7 @@
+ uniform sampler2D fineState;
+ uniform vec2 delta;
+ uniform vec3 oldCenter, newCenter;
+-uniform float radius, dt;
++uniform float radius, dt, wakePulse;
+ in vec2 coord;
+ 
+ float level(vec2 p) { return texture(fineState, p).r; }
+@@ -15,13 +15,16 @@
+     return ((2./3.)*axes+corners/6.)/(distance*distance);
+ }
+ 
+-vec2 rimFlux(vec2 offset, vec3 motion, float contactRadius) {
++vec2 rimFlux(vec2 offset, vec3 motion, float contactRadius, vec2 heading) {
+     float distance=length(offset);
+     vec2 normal=offset/max(distance,.00001);
+     float width=2.7*(2.*delta.x);
+     float t=(distance-contactRadius)/width;
+     float drive=dot(motion.xz,normal)-.55*motion.y;
+     float load=max(drive,0.) + .28*min(drive,0.);
++    float aft = max(0., -dot(normal, heading));
++    float flank = dot(normal, vec2(-heading.y, heading.x));
++    load += wakePulse * aft * flank * dot(motion.xz, heading);
+     return .20*load*normal*exp(-t*t)*smoothstep(width,3.*width,contactRadius);
+ }
+ 
+@@ -34,13 +37,15 @@
+     vec3 center=.5*(oldCenter+newCenter);
+     vec3 motion=(newCenter-oldCenter)/dt;
+     motion*=min(1.,2.6/max(length(motion),.00001));
++    motion.xz *= wakeStrength(motion.xz, radius);
+     if(abs(center.y)<radius && dot(motion,motion)>0.){
++        vec2 heading = motion.xz / max(length(motion.xz), .00001);
+         float contactRadius=sqrt(max(0.,radius*radius-center.y*center.y));
+         vec2 p=2.*coord-1.-center.xz;
+-        float right=rimFlux(p+vec2(delta.x,0),motion,contactRadius).x;
+-        float left=rimFlux(p-vec2(delta.x,0),motion,contactRadius).x;
+-        float farZ=rimFlux(p+vec2(0,delta.y),motion,contactRadius).y;
+-        float nearZ=rimFlux(p-vec2(0,delta.y),motion,contactRadius).y;
++        float right=rimFlux(p+vec2(delta.x,0),motion,contactRadius,heading).x;
++        float left=rimFlux(p-vec2(delta.x,0),motion,contactRadius,heading).x;
++        float farZ=rimFlux(p+vec2(0,delta.y),motion,contactRadius,heading).y;
++        float nearZ=rimFlux(p-vec2(0,delta.y),motion,contactRadius,heading).y;
+         if(coord.x<delta.x)left=0.;
+         if(coord.x>1.-delta.x)right=0.;
+         if(coord.y<delta.y)nearZ=0.;
+--- a/shaders/section.glsl
++++ b/shaders/section.glsl
+@@ -9,7 +9,13 @@
+     if (top <= bottom) return 0.;
+     return (exp(top/layerDepth) - exp(bottom/layerDepth)) / (1. - exp(-1./layerDepth));
+ }
+-vec2 transportVelocity(vec3 previous, vec3 next, float dt) {
++// A slow horizontal tow disturbs the surface only weakly (KAUST, Fig. 3a).
++float wakeStrength(vec2 velocity, float radius) {
++    float froudeSquared = dot(velocity, velocity) / (7.0 * radius);
++    return mix(0.22, 1.0, smoothstep(0.12, 1.0, froudeSquared));
++}
++vec2 transportVelocity(vec3 previous, vec3 next, float dt, float radius) {
+     vec2 v = (next.xz - previous.xz) / dt;
+-    return v * min(1., 2.6/max(length(v), .00001));
++    v *= min(1., 2.6/max(length(v), .00001));
++    return v * wakeStrength(v, radius);
+ }
+--- a/shaders/step.frag
++++ b/shaders/step.frag
+@@ -8,7 +8,7 @@
+   vec2 dx=vec2(delta.x,0.), dz=vec2(0.,delta.y);
+   vec4 cell=texture(state,coord), left=texture(state,coord-dx), nearCell=texture(state,coord-dz);
+   vec3 center=.5*(oldCenter+newCenter);
+-  vec2 p=2.*coord-1.-center.xz, body=transportVelocity(oldCenter,newCenter,dt);
++  vec2 p=2.*coord-1.-center.xz, body=transportVelocity(oldCenter,newCenter,dt,radius);
+   float spacing=2.*delta.x;
+   // Moving-solid volume flux and free water flux share the same face for adjacent cells.
+   float right=mix(cell.g,body.x,obstruction(p+dx,center.y,radius,spacing));
+--- a/shaders/surface.frag
++++ b/shaders/surface.frag
+@@ -28,13 +28,7 @@
+   vec2 coord = position.xz * 0.5 + 0.5;
+   vec4 info = texture(water, coord);
+ 
+-  /* make water look more "peaked" */
+-  for (int i = 0; i < 5; i++) {
+-    coord += info.ba * 0.005;
+-    info = texture(water, coord);
+-  }
+-
+-  vec3 normal = vec3(info.b, sqrt(1.0 - dot(info.ba, info.ba)), info.a);
++  vec3 normal = vec3(info.b, sqrt(max(0.0, 1.0 - dot(info.ba, info.ba))), info.a);
+   vec3 incomingRay = normalize(position - eye);
+ #ifdef UNDERWATER
+   normal = -normal;
+--- /dev/null
++++ b/wake_appearance_test.h
+@@ -0,0 +1,63 @@
++// Included with the other native render checks so the test exercises the same update and draw paths.
++static int wake_appearance_test(GLFWwindow *window, bool fast, const char *capture) {
++    CHECK(layout(window));
++    const int width = scene.scene_pixels, height = scene.fb_height;
++    const float bound = 1.04f, aspect = (float)width / height;
++    const vec3 eye = {0,4,0}, origin = {0,0,0}, up = {0,0,-1};
++    mat4x4 view, projection;
++    vec3_dup(scene.eye, eye);
++    mat4x4_look_at(view, eye, origin, up);
++    mat4x4_ortho(projection, -bound*aspect, bound*aspect, -bound, bound, .1f, 10.f);
++    mat4x4_mul(scene.mvp, projection, view);
++
++    // Fixed-speed passes correspond to the low and intermediate tows in Fig. 3a,c.
++    const float speed = (fast ? .97f : .28f) * sqrtf(7.f * scene.radius);
++    const int steps = (int)(.68f * 120.f / speed);
++    vec3_dup(scene.center, origin);
++    vec3_dup(previous, origin);
++    water_normals();
++    draw();
++    const size_t bytes = (size_t)width * height * 3;
++    unsigned char *flat = malloc(bytes), *moving = malloc(bytes);
++    CHECK(flat && moving);
++    glPixelStorei(GL_PACK_ALIGNMENT, 1);
++    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, flat);
++    previous[0] = -steps * speed / 120.f;
++    for (int i = 1; i <= steps; ++i) {
++        scene.center[0] = (i-steps) * speed / 120.f;
++        update(1.f/120.f);
++    }
++    draw();
++    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, moving);
++
++    // Compare the image behind the ball to the same flat pool, excluding the ball.
++    double change = 0;
++    size_t samples = 0;
++    for (int y = 0; y < height; ++y) {
++        float z = (1.f-2.f*(y+.5f)/height)*bound;
++        if (fabsf(z) > scene.radius) continue;
++        for (int x = 0; x < width; ++x) {
++            float wx = (2.f*(x+.5f)/width-1.f)*bound*aspect;
++            if (wx < -2.8f*scene.radius || wx > -1.1f*scene.radius) continue;
++            for (int c = 0; c < 3; ++c) {
++                size_t k = 3*((size_t)y*width+x)+c;
++                change += abs((int)moving[k]-(int)flat[k]);
++                ++samples;
++            }
++        }
++    }
++    free(flat);
++    free(moving);
++    CHECK(samples > 0);
++    change /= samples;
++    printf("%s tow: mean wake RGB change %.2f / 255, center y %.3f\n",
++           fast ? "Fast" : "Slow", change, scene.center[1]);
++    if (capture) CHECK(check_frame(capture));
++    CHECK(glGetError() == GL_NO_ERROR);
++    // The selected stills measure 16 (slow) and 27 (fast) levels against the flat tiled pool.
++    CHECK(fast ? change > 21.0 : (change > 2.0 && change < 21.0));
++    CHECK(fast ? scene.center[1] < -.15f * scene.radius : fabsf(scene.center[1]) < .05f * scene.radius);
++    for (int i = 0; i < 120; ++i) update(1.f/120.f);
++    CHECK(fabsf(scene.center[1]) < .01f * scene.radius);
++    return 0;
++}

@@ -1,0 +1,17 @@
+stage,mode,run,frames,mean_ms,application_fps,gpu_active_pp,gpu_w,mac_w,shown_fps,missing
+visual,offscreen,1,576,3.37682,,,,,,
+visual,offscreen,2,576,3.31513,,,,,,
+visual,offscreen,3,576,3.32758,,,,,,
+visual,offscreen,4,576,3.3339,,,,,,
+visual,power,1,1200,,120.08219,47.31568,0.46764,5.97532,,
+visual,power,4,1320,,119.95947,49.07938,0.44672,5.26703,,
+visual,window,1,1153,,,,,,60.00079,576
+visual,window,2,1153,,,,,,59.9972,576
+bow,offscreen,1,576,3.30162,,,,,,
+bow,offscreen,2,576,3.40888,,,,,,
+bow,offscreen,3,576,3.18083,,,,,,
+bow,offscreen,4,576,3.50597,,,,,,
+bow,power,2,1320,,120.08015,46.76018,0.45191,6.2404,,
+bow,power,3,1199,,120.00975,48.70889,0.44103,6.16845,,
+bow,window,1,1153,,,,,,60.00442,577
+bow,window,2,1153,,,,,,59.99821,576

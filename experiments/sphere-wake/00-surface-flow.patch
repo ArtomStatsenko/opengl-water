@@ -1,0 +1,266 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -44,7 +44,7 @@
+ 
+ add_executable(water MACOSX_BUNDLE main.c render.c mesh.c)
+ set_target_properties(water PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES
+-    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.native"
++    MACOSX_BUNDLE_BUNDLE_NAME "OpenGL Water - Surface Flow" MACOSX_BUNDLE_GUI_IDENTIFIER "local.webgl-water.surface-flow"
+     MACOSX_BUNDLE_BUNDLE_VERSION "2" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+ if(APPLE)
+     target_sources(water PRIVATE frame_pacing_mac.m)
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,6 @@
+-# OpenGL Water
++# OpenGL Water — surface flow experiment
++
++The sphere starts at the waterline. Drag it sideways to generate a bow wave and a trailing wake. This local variant keeps the tile, sphere and water rendering from the original C port and solves horizontal surface velocities on the 256 × 256 grid. The original port’s reference measurements and release instructions follow below.
+ 
+ ![A sphere is dragged through the pool, sending ripples across the water.](docs/sphere-ripples.gif)
+ 
+--- a/main.c
++++ b/main.c
+@@ -11,8 +11,8 @@
+ #include <time.h>
+ 
+ typedef enum { IDLE, RIPPLE, MOVE_BALL, ORBIT } Drag;
+-static Scene scene = {.center = {-.4f, -.75f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3}};
+-static vec3 previous = {-.4f, -.75f, .2f}, velocity, plane_normal, previous_hit;
++static Scene scene = {.center = {-.4f, 0.f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3}};
++static vec3 previous = {-.4f, 0.f, .2f}, velocity, plane_normal, previous_hit;
+ static mat4x4 inverse_mvp;
+ static float pitch = -25.f, yaw = -200.5f;
+ static const float radians = .017453292519943295f;
+@@ -154,7 +154,7 @@
+ }
+ 
+ static void update(float dt) {
+-    if (dt > 1 || paused) return;
++    if (dt <= 0 || dt > 1 || paused) return;
+     if (gravity && drag != MOVE_BALL) {
+         float submerged = clamp((scene.radius-scene.center[1])/(2*scene.radius), 0, 1);
+         velocity[1] -= 4.f * dt * (1.f-1.1f*submerged);
+@@ -166,10 +166,19 @@
+             velocity[1] = fabsf(velocity[1])*.7f;
+         }
+     }
+-    water_displace(previous, &scene);
++    // The explicit pressure step on a 256-square pool needs short, bounded timesteps.
++    float elapsed = fminf(dt, .05f);
++    int steps = (int)ceilf(elapsed * 340.f);
++    vec3 start, end;
++    vec3_dup(start, previous);
++    for (int i = 1; i <= steps; ++i) {
++        float t = (float)i / steps;
++        for (int axis = 0; axis < 3; ++axis)
++            end[axis] = previous[axis] + t * (scene.center[axis] - previous[axis]);
++        water_update(start, end, scene.radius, elapsed / steps);
++        vec3_dup(start, end);
++    }
+     vec3_dup(previous, scene.center);
+-    water_step();
+-    water_step();
+     water_normals();
+ }
+ 
+@@ -291,7 +300,7 @@
+     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+     glfwWindowHint(GLFW_SAMPLES, 4);
+     glfwWindowHint(GLFW_VISIBLE, testing ? GLFW_FALSE : GLFW_TRUE);
+-    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water", NULL, NULL);
++    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water - Surface Flow", NULL, NULL);
+     if (!window) { glfwTerminate(); return 1; }
+     glfwMakeContextCurrent(window);
+     if (!gladLoadGL((GLADloadfunc)glfwGetProcAddress)) {
+--- a/render.c
++++ b/render.c
+@@ -9,7 +9,7 @@
+ 
+ enum { WATER_SIZE = 256, CAUSTIC_SIZE = 1024 };
+ static Mesh quad, surface, pool, ball;
+-static GLuint framebuffer, state[2], current, caustics, tiles, sky, help;
++static GLuint framebuffer, state[2], current, normal_map, caustics, tiles, sky, help;
+ static GLuint drop_program, step_program, normal_program, displace_program;
+ static GLuint pool_program, surface_program[2], ball_program, caustic_program, help_program;
+ 
+@@ -134,6 +134,7 @@
+     glGenFramebuffers(1, &framebuffer);
+     state[0] = render_texture(GL_RGBA32F, WATER_SIZE);
+     state[1] = render_texture(GL_RGBA32F, WATER_SIZE);
++    normal_map = render_texture(GL_RGBA32F, WATER_SIZE);
+     caustics = render_texture(GL_RGBA8, CAUSTIC_SIZE);
+     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+@@ -175,22 +176,23 @@
+     advance();
+ }
+ 
+-void water_displace(const vec3 previous, const Scene *s) {
++void water_update(const vec3 previous, const vec3 center, float radius, float dt) {
+     glUseProgram(displace_program);
+     glUniform3fv(glGetUniformLocation(displace_program, "oldCenter"), 1, previous);
+-    glUniform3fv(glGetUniformLocation(displace_program, "newCenter"), 1, s->center);
+-    glUniform1f(glGetUniformLocation(displace_program, "radius"), s->radius);
++    glUniform3fv(glGetUniformLocation(displace_program, "newCenter"), 1, center);
++    glUniform1f(glGetUniformLocation(displace_program, "radius"), radius);
++    glUniform1f(glGetUniformLocation(displace_program, "dt"), dt);
+     advance();
+-}
+-
+-void water_step(void) {
+     glUseProgram(step_program);
++    glUniform1f(glGetUniformLocation(step_program, "dt"), dt);
+     advance();
+ }
+ 
+ void water_normals(void) {
+     glUseProgram(normal_program);
+-    advance();
++    target(normal_map, WATER_SIZE);
++    bind_texture(0, GL_TEXTURE_2D, state[current]);
++    mesh_draw(quad);
+ }
+ 
+ float water_height(int x, int y) {
+@@ -212,7 +214,7 @@
+ void render_caustics(const Scene *s) {
+     target(caustics, CAUSTIC_SIZE);
+     glClear(GL_COLOR_BUFFER_BIT);
+-    bind_texture(0, GL_TEXTURE_2D, state[current]);
++    bind_texture(0, GL_TEXTURE_2D, normal_map);
+     scene_uniforms(caustic_program, s);
+     mesh_draw(surface);
+ }
+@@ -221,7 +223,7 @@
+     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+     glViewport(0, 0, s->scene_pixels, s->fb_height);
+     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+-    bind_texture(0, GL_TEXTURE_2D, state[current]);
++    bind_texture(0, GL_TEXTURE_2D, normal_map);
+     bind_texture(1, GL_TEXTURE_2D, tiles);
+     bind_texture(2, GL_TEXTURE_CUBE_MAP, sky);
+     bind_texture(3, GL_TEXTURE_2D, caustics);
+--- a/render.h
++++ b/render.h
+@@ -10,8 +10,7 @@
+ 
+ void render_init(void);
+ void water_drop(float x, float z, float radius, float strength);
+-void water_displace(const vec3 previous, const Scene *scene);
+-void water_step(void);
++void water_update(const vec3 previous, const vec3 center, float radius, float dt);
+ void water_normals(void);
+ void render_caustics(const Scene *scene);
+ void render_frame(const Scene *scene);
+--- a/shaders/displace.frag
++++ b/shaders/displace.frag
+@@ -1,27 +1,47 @@
++// R is elevation. G and B store velocities at the right and far faces of the cell.
+ uniform sampler2D state;
+-uniform vec3 oldCenter;
+-uniform vec3 newCenter;
+-uniform float radius;
++uniform vec2 delta;
++uniform vec3 oldCenter, newCenter;
++uniform float radius, dt;
+ in vec2 coord;
+ 
+-float volumeInSphere(vec3 center) {
+-  vec3 toCenter = vec3(coord.x * 2.0 - 1.0, 0.0, coord.y * 2.0 - 1.0) - center;
+-  float t = length(toCenter) / radius;
+-  float dy = exp(-pow(t * 1.5, 6.0));
+-  float ymin = min(0.0, center.y - dy);
+-  float ymax = min(max(0.0, center.y + dy), ymin + 2.0 * dy);
+-  return (ymax - ymin) * 0.1;
++float displacedColumn(vec2 p, vec3 center) {
++  // Smooth disk with the same integral as the submerged spherical cap.
++  float draft = clamp(radius - center.y, 0., 2.*radius);
++  float width = 1.25 * radius;
++  vec2 offset = (p - center.xz) / width;
++  float footprint = max(0., 1. - dot(offset, offset));
++  return draft*draft*(3.*radius-draft)/(width*width) * footprint*footprint;
+ }
+ 
+ void main() {
+-  /* get vertex info */
+-  vec4 info = texture(state, coord);
++  vec4 cell = texture(state, coord);
++  float spacing = 2.*delta.x;
++  vec2 grad = vec2(texture(state, coord + vec2(delta.x,0)).r,
++                   texture(state, coord + vec2(0,delta.y)).r) - cell.r;
++  // Backtrace each component from its own staggered face.
++  vec2 xFace = vec2(cell.g, texture(state, coord + vec2(.5,-.5)*delta).b);
++  vec2 zFace = vec2(texture(state, coord + vec2(-.5,.5)*delta).g, cell.b);
++  vec2 velocity = vec2(texture(state, coord - .5*dt*xFace).g,
++                       texture(state, coord - .5*dt*zFace).b);
++  velocity = velocity * exp(-.55*dt) - (7.0*dt/spacing)*grad;
+ 
+-  /* add the old volume */
+-  info.r += volumeInSphere(oldCenter);
++  vec2 p = 2.*coord-1.;
++  vec3 center = .5*(oldCenter + newCenter);
++  vec2 travel = newCenter.xz-oldCenter.xz;
++  vec2 offset = p-center.xz;
++  float wet = exp(-4.*max(0.,-center.y-radius)/radius)
++            * (1.-smoothstep(.65*radius,radius,center.y));
++  vec2 distances = vec2(length(offset + vec2(.5*spacing,0)), length(offset + vec2(0,.5*spacing)));
++  vec2 disk = 1.-smoothstep(.62*radius,1.16*radius,distances);
++  vec2 bodyVelocity = travel/max(dt,.00001);
++  bodyVelocity *= min(1., 2.6/max(.0001,length(bodyVelocity)));
++  velocity = mix(velocity,bodyVelocity, (1.-exp(-19.*dt))*wet*disk);
++  if(coord.x>1.-delta.x)velocity.x=0.;
++  if(coord.y>1.-delta.y)velocity.y=0.;
+ 
+-  /* subtract the new volume */
+-  info.r -= volumeInSphere(newCenter);
+-
+-  color = info;
++  // Only the change of immersion adds volume; lateral motion acts through the face velocities.
++  float lift = displacedColumn(p,vec3(center.x,newCenter.y,center.z))
++             - displacedColumn(p,vec3(center.x,oldCenter.y,center.z));
++  color = vec4(cell.r + .43*lift, velocity, 0.);
+ }
+--- a/shaders/step.frag
++++ b/shaders/step.frag
+@@ -1,28 +1,17 @@
+ uniform sampler2D state;
+ uniform vec2 delta;
++uniform float dt;
+ in vec2 coord;
++
+ void main() {
+-  /* get vertex info */
+-  vec4 info = texture(state, coord);
+-
+-  /* calculate average neighbor height */
+-  vec2 dx = vec2(delta.x, 0.0);
+-  vec2 dy = vec2(0.0, delta.y);
+-  float average = (
+-    texture(state, coord - dx).r +
+-    texture(state, coord - dy).r +
+-    texture(state, coord + dx).r +
+-    texture(state, coord + dy).r
+-  ) * 0.25;
+-
+-  /* change the velocity to move toward the average */
+-  info.g += (average - info.r) * 2.0;
+-
+-  /* attenuate the velocity a little so waves do not last forever */
+-  info.g *= 0.995;
+-
+-  /* move the vertex along the velocity */
+-  info.r += info.g;
+-
+-  color = info;
++  vec2 dx=vec2(delta.x,0.), dz=vec2(0.,delta.y);
++  vec4 cell=texture(state,coord), left=texture(state,coord-dx), nearCell=texture(state,coord-dz);
++  float incomingX=coord.x<delta.x?0.:left.g;
++  float incomingZ=coord.y<delta.y?0.:nearCell.b;
++  float divergence=(cell.g-incomingX+cell.b-incomingZ)/(2.*delta.x);
++  vec4 differences=vec4(left.r,nearCell.r,texture(state,coord+dx).r,texture(state,coord+dz).r)-cell.r;
++  // Redistribute only excess slope, equally and oppositely across each shared edge.
++  vec4 excess=sign(differences)*max(abs(differences)-1.1*(2.*delta.x),0.);
++  float elevation=cell.r - dt*.18*divergence + min(.05,9.*dt)*dot(excess,vec4(1.));
++  color=vec4(elevation,cell.gb,0.);
+ }

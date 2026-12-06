@@ -1,0 +1,147 @@
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # OpenGL Water — Surface Wake
+ 
+-A slow tow leaves a faint wake. At speed the sphere rides deeper and leaves short, alternating ripples behind it. The native renderer uses the same 256 × 256 surface fields at both speeds. The public download and performance table below describe the original release. Use the `--wake-test slow` and `--wake-test fast` options to replay the comparison views.
++A slow tow leaves a faint wake. At speed the sphere rides deeper and sends stronger crests from its sides, with a weaker wave ahead of its nose and short ripples behind it. The native renderer uses the same 256 × 256 surface fields at both speeds. The public download and performance table below describe the original release. Use the `--wake-test slow` and `--wake-test fast` options to replay the comparison views.
+ 
+ ![A sphere is dragged through the pool, sending ripples across the water.](docs/sphere-ripples.gif)
+ 
+--- a/shaders/displace.frag
++++ b/shaders/displace.frag
+@@ -5,11 +5,11 @@
+ uniform float radius, dt;
+ in vec2 coord;
+ 
+-float normalSlip(vec2 offset, vec2 relative, float centerY, float radius, float spacing, float dt, int axis) {
++float normalSlip(vec2 offset, vec2 relative, float centerY, float radius, float spacing, float dt, int axis, vec3 bow) {
+   // The sphere constrains relative normal motion; tangential motion remains free.
+   float distanceSquared = dot(offset, offset);
+   vec2 n = offset * inversesqrt(max(distanceSquared, .000001));
+-  float fraction = obstruction(offset, centerY, radius, spacing);
++  float fraction = obstruction(offset, centerY, radius, spacing) * surfaceCoupling(offset, bow);
+   float side = min(1., distanceSquared/(radius*radius));
+   return n[axis] * dot(relative, n) * (1.-exp(-28.*dt*fraction*side));
+ }
+@@ -30,10 +30,11 @@
+   vec3 center = .5*(oldCenter + newCenter);
+   vec2 offset = p-center.xz;
+   vec2 body = transportVelocity(oldCenter,newCenter,dt,radius);
++  vec3 bow = bowDirection(body,radius);
+   velocity.x += normalSlip(offset + vec2(.5*spacing,0), body-vec2(velocity.x,xFace.y),
+-                           center.y,radius,spacing,dt,0);
++                           center.y,radius,spacing,dt,0,bow);
+   velocity.y += normalSlip(offset + vec2(0,.5*spacing), body-vec2(zFace.x,velocity.y),
+-                           center.y,radius,spacing,dt,1);
++                           center.y,radius,spacing,dt,1,bow);
+   if(coord.x>1.-delta.x)velocity.x=0.;
+   if(coord.y>1.-delta.y)velocity.y=0.;
+ 
+--- a/shaders/ripples.frag
++++ b/shaders/ripples.frag
+@@ -15,12 +15,12 @@
+     return ((2./3.)*axes+corners/6.)/(distance*distance);
+ }
+ 
+-vec2 rimFlux(vec2 offset, vec3 motion, float contactRadius, vec2 heading) {
++vec2 rimFlux(vec2 offset, vec3 motion, float contactRadius, vec2 heading, vec3 bow) {
+     float distance=length(offset);
+     vec2 normal=offset/max(distance,.00001);
+     float width=2.7*(2.*delta.x);
+     float t=(distance-contactRadius)/width;
+-    float drive=dot(motion.xz,normal)-.55*motion.y;
++    float drive=dot(motion.xz,normal)*surfaceCoupling(offset,bow)-.55*motion.y;
+     float load=max(drive,0.) + .28*min(drive,0.);
+     float aft = max(0., -dot(normal, heading));
+     float flank = dot(normal, vec2(-heading.y, heading.x));
+@@ -40,12 +40,13 @@
+     motion.xz *= wakeStrength(motion.xz, radius);
+     if(abs(center.y)<radius && dot(motion,motion)>0.){
+         vec2 heading = motion.xz / max(length(motion.xz), .00001);
++        vec3 bow = bowDirection(motion.xz,radius);
+         float contactRadius=sqrt(max(0.,radius*radius-center.y*center.y));
+         vec2 p=2.*coord-1.-center.xz;
+-        float right=rimFlux(p+vec2(delta.x,0),motion,contactRadius,heading).x;
+-        float left=rimFlux(p-vec2(delta.x,0),motion,contactRadius,heading).x;
+-        float farZ=rimFlux(p+vec2(0,delta.y),motion,contactRadius,heading).y;
+-        float nearZ=rimFlux(p-vec2(0,delta.y),motion,contactRadius,heading).y;
++        float right=rimFlux(p+vec2(delta.x,0),motion,contactRadius,heading,bow).x;
++        float left=rimFlux(p-vec2(delta.x,0),motion,contactRadius,heading,bow).x;
++        float farZ=rimFlux(p+vec2(0,delta.y),motion,contactRadius,heading,bow).y;
++        float nearZ=rimFlux(p-vec2(0,delta.y),motion,contactRadius,heading,bow).y;
+         if(coord.x<delta.x)left=0.;
+         if(coord.x>1.-delta.x)right=0.;
+         if(coord.y<delta.y)nearZ=0.;
+--- a/shaders/section.glsl
++++ b/shaders/section.glsl
+@@ -19,3 +19,18 @@
+     v *= min(1., 2.6/max(length(v), .00001));
+     return v * wakeStrength(v, radius);
+ }
++
++// During a fast tow more of the flow at the nose passes under the sphere.
++// The shoulders still drive the surface, leaving two waves trailing the waterline.
++vec3 bowDirection(vec2 velocity, float radius) {
++    float speed2 = dot(velocity, velocity);
++    return vec3(velocity * inversesqrt(max(speed2, .000001)) / radius,
++                smoothstep(.08, .60, speed2 / (7. * radius)));
++}
++float surfaceCoupling(vec2 offset, vec3 bow) {
++    float along = dot(offset, bow.xy);
++    float across = abs(dot(offset, vec2(-bow.y, bow.x)));
++    float front = mix(.72, .92, smoothstep(-.65, .45, along));
++    float nose = 1. - .80 * smoothstep(.38, .87, across);
++    return 1. - bow.z * front * nose;
++}
+--- a/shaders/step.frag
++++ b/shaders/step.frag
+@@ -10,11 +10,12 @@
+   vec3 center=.5*(oldCenter+newCenter);
+   vec2 p=2.*coord-1.-center.xz, body=transportVelocity(oldCenter,newCenter,dt,radius);
+   float spacing=2.*delta.x;
++  vec3 bow=bowDirection(body,radius);
+   // Moving-solid volume flux and free water flux share the same face for adjacent cells.
+-  float right=mix(cell.g,body.x,obstruction(p+dx,center.y,radius,spacing));
+-  float leftFlux=mix(left.g,body.x,obstruction(p-dx,center.y,radius,spacing));
+-  float farFlux=mix(cell.b,body.y,obstruction(p+dz,center.y,radius,spacing));
+-  float nearFlux=mix(nearCell.b,body.y,obstruction(p-dz,center.y,radius,spacing));
++  float right=mix(cell.g,body.x,obstruction(p+dx,center.y,radius,spacing)*surfaceCoupling(p+dx,bow));
++  float leftFlux=mix(left.g,body.x,obstruction(p-dx,center.y,radius,spacing)*surfaceCoupling(p-dx,bow));
++  float farFlux=mix(cell.b,body.y,obstruction(p+dz,center.y,radius,spacing)*surfaceCoupling(p+dz,bow));
++  float nearFlux=mix(nearCell.b,body.y,obstruction(p-dz,center.y,radius,spacing)*surfaceCoupling(p-dz,bow));
+   if(coord.x<delta.x) leftFlux=0.;
+   if(coord.y<delta.y) nearFlux=0.;
+   if(coord.x>1.-delta.x) right=0.;
+--- a/wake_appearance_test.h
++++ b/wake_appearance_test.h
+@@ -32,12 +32,18 @@
+ 
+     // Compare the image behind the ball to the same flat pool, excluding the ball.
+     double change = 0;
+-    size_t samples = 0;
++    size_t samples = 0, frontPixels = 0, exposedPixels = 0;
+     for (int y = 0; y < height; ++y) {
+         float z = (1.f-2.f*(y+.5f)/height)*bound;
+         if (fabsf(z) > scene.radius) continue;
+         for (int x = 0; x < width; ++x) {
+             float wx = (2.f*(x+.5f)/width-1.f)*bound*aspect;
++            if (wx >= 0 && wx*wx + z*z <= scene.radius*scene.radius) {
++                // The white leading half turns blue where the bow wave covers it.
++                const unsigned char *rgb = moving + 3*((size_t)y*width+x);
++                ++frontPixels;
++                if (rgb[0] > 75 && abs((int)rgb[0]-(int)rgb[2]) < 14) ++exposedPixels;
++            }
+             if (wx < -2.8f*scene.radius || wx > -1.1f*scene.radius) continue;
+             for (int c = 0; c < 3; ++c) {
+                 size_t k = 3*((size_t)y*width+x)+c;
+@@ -48,7 +54,8 @@
+     }
+     free(flat);
+     free(moving);
+-    CHECK(samples > 0);
++    CHECK(samples > 0 && frontPixels > 0);
++    if (fast) CHECK((double)exposedPixels / frontPixels > .60);
+     change /= samples;
+     printf("%s tow: mean wake RGB change %.2f / 255, center y %.3f\n",
+            fast ? "Fast" : "Slow", change, scene.center[1]);

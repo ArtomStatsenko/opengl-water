@@ -1,5 +1,6 @@
 // Camera, sphere physics and picking adapted from WebGL Water by Evan Wallace (MIT).
 #include "render.h"
+#include "view_cube.h"
 #include "frame_pacing.h"
 #include <glad/gl.h>
 #include <math.h>
@@ -10,15 +11,18 @@
 #include <string.h>
 #include <time.h>
 
-typedef enum { IDLE, RIPPLE, MOVE_BALL, ORBIT } Drag;
-static Scene scene = {.center = {-.4f, -.75f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3}};
-static vec3 previous = {-.4f, -.75f, .2f}, velocity, plane_normal, previous_hit;
+typedef enum { IDLE, RIPPLE, MOVE_BALL, ORBIT, CUBE_PRESS, CUBE_ORBIT } Drag;
+static Scene scene = {.center = {-.4f, 0.f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3}};
+static vec3 previous = {-.4f, 0.f, .2f}, velocity, plane_normal, previous_hit;
 static mat4x4 inverse_mvp;
+static float towDip;
 static float pitch = -25.f, yaw = -200.5f;
 static const float radians = .017453292519943295f;
 static int scene_width, window_height;
 static double last_x, last_y;
 static Drag drag;
+static ViewCube cube;
+static vec3 pressed_direction;
 static bool paused, gravity, aiming_light;
 
 static float clamp(float x, float low, float high) {
@@ -28,8 +32,10 @@ static float clamp(float x, float low, float high) {
 static void camera(void) {
     mat4x4 view, projection, inverse_view;
     mat4x4_translate(view, 0, 0, -4);
-    mat4x4_rotate_X(view, view, -pitch * radians);
-    mat4x4_rotate_Y(view, view, -yaw * radians);
+    mat4x4_identity(cube.rotation);
+    mat4x4_rotate_X(cube.rotation, cube.rotation, -pitch * radians);
+    mat4x4_rotate_Y(cube.rotation, cube.rotation, -yaw * radians);
+    mat4x4_mul(view, view, cube.rotation);
     mat4x4_translate_in_place(view, 0, .5f, 0);
     mat4x4_invert(inverse_view, view);
     vec3_dup(scene.eye, inverse_view[3]);
@@ -48,6 +54,7 @@ static bool layout(GLFWwindow *window) {
     scene.scene_pixels = (int)lround((double)scene_width/width*scene.fb_width);
     scene.panel_pixels = (int)lround((double)panel/width*scene.fb_width);
     scene.panel_height = (int)lround((double)panel*4/3/window_height*scene.fb_height);
+    view_cube_layout(&cube, scene_width, window_height);
     camera();
     return true;
 }
@@ -67,6 +74,10 @@ static void aim_light(void) {
 }
 
 static void move_pointer(double x, double y) {
+    if (drag == CUBE_PRESS) {
+        if (hypot(x-last_x, y-last_y) < 4.) return;
+        drag = CUBE_ORBIT;
+    }
     vec3 ray, hit, offset;
     ray_for_pixel(ray, x, y);
     if (drag == RIPPLE && fabsf(ray[1]) > 1e-6f) {
@@ -84,7 +95,7 @@ static void move_pointer(double x, double y) {
         for (int i = 0; i < 3; ++i)
             scene.center[i] = clamp(scene.center[i], scene.radius-1.f, i == 1 ? 10.f : 1.f-scene.radius);
         vec3_dup(previous_hit, hit);
-    } else if (drag == ORBIT) {
+    } else if (drag == ORBIT || drag == CUBE_ORBIT) {
         yaw -= (float)(x-last_x);
         pitch = clamp(pitch-(float)(y-last_y), -89.999f, 89.999f);
         camera();
@@ -98,6 +109,10 @@ static void start_drag(double x, double y) {
     if (x >= scene_width || x < 0 || y < 0 || y >= window_height) return;
     last_x = x;
     last_y = y;
+    if (view_cube_hit(&cube, x, y, pressed_direction)) {
+        drag = CUBE_PRESS;
+        return;
+    }
     vec3 ray, offset;
     ray_for_pixel(ray, x, y);
     vec3_sub(offset, scene.eye, scene.center);
@@ -126,12 +141,24 @@ static void cursor(GLFWwindow *window, double x, double y) {
     if (drag != IDLE && layout(window)) move_pointer(x, y);
 }
 
+static void finish_drag(double x, double y) {
+    if (drag == CUBE_PRESS && hypot(x-last_x,y-last_y) < 4.) {
+        vec3 dir;
+        vec3_norm(dir, pressed_direction);
+        yaw = dir[0] || dir[2] ? atan2f(dir[0], dir[2])/radians : 0;
+        pitch = -asinf(clamp(dir[1],-1,1))/radians;
+        camera();
+        if (aiming_light) aim_light();
+    }
+    drag = IDLE;
+}
+
 static void mouse(GLFWwindow *window, int button, int action, int mods) {
     (void)mods;
     if (button != GLFW_MOUSE_BUTTON_LEFT) return;
-    if (action == GLFW_RELEASE) { drag = IDLE; return; }
     double x, y;
     glfwGetCursorPos(window, &x, &y);
+    if (action == GLFW_RELEASE) { finish_drag(x, y); return; }
     if (layout(window)) start_drag(x, y);
 }
 
@@ -154,7 +181,7 @@ static void focus(GLFWwindow *window, int focused) {
 }
 
 static void update(float dt) {
-    if (dt > 1 || paused) return;
+    if (dt <= 0 || dt > 1 || paused) return;
     if (gravity && drag != MOVE_BALL) {
         float submerged = clamp((scene.radius-scene.center[1])/(2*scene.radius), 0, 1);
         velocity[1] -= 4.f * dt * (1.f-1.1f*submerged);
@@ -166,10 +193,28 @@ static void update(float dt) {
             velocity[1] = fabsf(velocity[1])*.7f;
         }
     }
-    water_displace(previous, &scene);
+    // A surface-towed sphere rides lower at speed (KAUST Fig. 3b-d).
+    const float vx = (scene.center[0]-previous[0])/dt, vz = (scene.center[2]-previous[2])/dt;
+    const float restY = scene.center[1] + towDip;
+    const float atSurface = clamp(1.f-fabsf(restY)/scene.radius, 0.f, 1.f);
+    const float froudeSquared = (vx*vx + vz*vz)/(7.f*scene.radius);
+    const float targetDip = scene.radius * atSurface * fminf(.34f, .30f*froudeSquared);
+    towDip += (targetDip-towDip) * (1.f-expf(-dt/.12f));
+    scene.center[1] = fmaxf(scene.radius-1.f, restY-towDip);
+    // The explicit pressure step on a 256-square pool needs short, bounded timesteps.
+    float elapsed = fminf(dt, .05f);
+    int steps = (int)ceilf(elapsed * 340.f);
+    vec3 start, end;
+    vec3_dup(start, previous);
+    for (int i = 1; i <= steps; ++i) {
+        float t = (float)i / steps;
+        for (int axis = 0; axis < 3; ++axis)
+            end[axis] = previous[axis] + t * (scene.center[axis] - previous[axis]);
+        water_update(start, end, scene.radius, elapsed / steps);
+        vec3_dup(start, end);
+    }
+    water_ripples(previous, scene.center, scene.radius, elapsed);
     vec3_dup(previous, scene.center);
-    water_step();
-    water_step();
     water_normals();
 }
 
@@ -190,6 +235,14 @@ static void seed_water(uint32_t seed) {
 static void draw(void) {
     render_caustics(&scene);
     render_frame(&scene);
+}
+
+static void draw_view_cube(GLFWwindow *window) {
+    double x, y;
+    vec3 hover = {0,0,0};
+    glfwGetCursorPos(window, &x, &y);
+    if (drag == IDLE || drag == CUBE_PRESS) view_cube_hit(&cube, x, y, hover);
+    render_view_cube(&cube, scene_width, window_height, scene.scene_pixels, scene.fb_height, hover);
 }
 
 static void pixel_for_point(const vec3 point, double *x, double *y) {
@@ -227,9 +280,65 @@ static bool check_frame(const char *path) {
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Failed: %s\n", #expr); return 1; } } while (0)
 
+static int test_view_cube(GLFWwindow *window) {
+    const float saved_yaw = yaw, saved_pitch = pitch;
+    const double cx = cube.left + .5*cube.size, cy = cube.top + .5*cube.size, scale = cube.size/3.6;
+    const float height = water_height(128,128);
+    vec3 sphere;
+    vec3_dup(sphere, scene.center);
+    // Project a selectable point for every face, edge and corner into logical window coordinates.
+    for (int x = -1; x <= 1; ++x) for (int y = -1; y <= 1; ++y) for (int z = -1; z <= 1; ++z) {
+        if (!x && !y && !z) continue;
+        vec3 direction = {(float)x,(float)y,(float)z};
+        vec3 unit;
+        vec3_norm(unit,direction);
+        yaw = atan2f(unit[0],unit[2])/radians + 7;
+        pitch = clamp(-asinf(unit[1])/radians + 8, -84,84);
+        camera();
+        vec4 point = {.85f*x,.85f*y,.85f*z,0}, screen;
+        int face = x ? 0 : (y ? 1 : 2);
+        point[face] = direction[face];
+        mat4x4_mul_vec4(screen,cube.rotation,point);
+        double mx = cx + scale*screen[0], my = cy - scale*screen[1];
+        start_drag(mx,my);
+        CHECK(drag == CUBE_PRESS && pressed_direction[0] == x && pressed_direction[1] == y && pressed_direction[2] == z);
+        finish_drag(mx,my);
+        vec3 eye = {scene.eye[0],scene.eye[1]+.5f,scene.eye[2]};
+        vec3_norm(eye,eye);
+        CHECK(vec3_mul_inner(eye,unit) > .9999f);
+    }
+    yaw = pitch = 0;
+    camera();
+    // Background around the cube stays available for scene gestures.
+    vec3 direction;
+    CHECK(!view_cube_hit(&cube,cx,cy-1.4*scale,direction));
+    start_drag(cx,cy-1.4*scale);
+    CHECK(drag == ORBIT);
+    finish_drag(cx,cy-1.4*scale);
+    // Re-selecting the front face keeps the front view.
+    start_drag(cx,cy);
+    finish_drag(cx+1,cy+1);
+    CHECK(yaw == 0 && pitch == 0);
+    start_drag(cx,cy);
+    cursor(window,cx+20,cy+15);
+    CHECK(drag == CUBE_ORBIT && yaw < -19 && pitch < -14);
+    float dragged_yaw = yaw;
+    finish_drag(cx+20,cy+15);
+    CHECK(drag == IDLE && yaw == dragged_yaw);
+    start_drag(cx,cy);
+    focus(window,GLFW_FALSE);
+    finish_drag(cx,cy);
+    CHECK(yaw == dragged_yaw && water_height(128,128) == height);
+    CHECK(scene.center[0] == sphere[0] && scene.center[1] == sphere[1] && scene.center[2] == sphere[2]);
+    yaw = saved_yaw; pitch = saved_pitch;
+    camera();
+    return 0;
+}
+
 static int self_test(GLFWwindow *window, const char *capture) {
     for (int i = 0; i < 20; ++i) update(1.f/60);
     draw();
+    draw_view_cube(window);
     CHECK(check_frame(capture));
     key(window, GLFW_KEY_SPACE, 0, GLFW_PRESS, 0);
     double x, y;
@@ -264,6 +373,7 @@ static int self_test(GLFWwindow *window, const char *capture) {
     CHECK(check_frame(NULL));
     key(window, GLFW_KEY_L, 0, GLFW_RELEASE, 0);
     CHECK(!aiming_light && glGetError() == GL_NO_ERROR);
+    CHECK(test_view_cube(window) == 0);
     frame_pacing_start(window);
     glfwPostEmptyEvent();
     CHECK(frame_pacing_wait(true));
@@ -277,21 +387,28 @@ static void glfw_error(int code, const char *message) {
     fprintf(stderr, "GLFW %d: %s\n", code, message);
 }
 
+#include "wake_appearance_test.h"
+
 int main(int argc, char **argv) {
     bool testing = argc >= 2 && strcmp(argv[1], "--self-test") == 0;
-    if ((!testing && argc > 1) || argc > 3) {
-        fprintf(stderr, "Usage: %s [--self-test [frame.ppm]]\n", argv[0]);
+    bool wake_test = (argc == 3 || argc == 4) && !strcmp(argv[1], "--wake-test") &&
+                     (!strcmp(argv[2], "slow") || !strcmp(argv[2], "fast"));
+    if (!wake_test && ((!testing && argc > 1) || argc > 3)) {
+        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm]]\n", argv[0]);
         return 2;
     }
     glfwSetErrorCallback(glfw_error);
+#ifdef __APPLE__
+    if (wake_test) glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
+#endif
     if (!glfwInit()) return 1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
     glfwWindowHint(GLFW_SAMPLES, 4);
-    glfwWindowHint(GLFW_VISIBLE, testing ? GLFW_FALSE : GLFW_TRUE);
-    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water", NULL, NULL);
+    glfwWindowHint(GLFW_VISIBLE, (testing || wake_test) ? GLFW_FALSE : GLFW_TRUE);
+    GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water – View Cube", NULL, NULL);
     if (!window) { glfwTerminate(); return 1; }
     glfwMakeContextCurrent(window);
     if (!gladLoadGL((GLADloadfunc)glfwGetProcAddress)) {
@@ -299,15 +416,17 @@ int main(int argc, char **argv) {
         glfwTerminate();
         return 1;
     }
-    if (testing) glfwSwapInterval(0);
+    if (testing || wake_test) glfwSwapInterval(0);
     glfwSetKeyCallback(window, key);
     glfwSetCursorPosCallback(window, cursor);
     glfwSetMouseButtonCallback(window, mouse);
     glfwSetWindowFocusCallback(window, focus);
     render_init();
-    seed_water(testing ? 1u : (uint32_t)time(NULL));
+    if (!wake_test) seed_water(testing ? 1u : (uint32_t)time(NULL));
     int result = 0;
-    if (testing) {
+    if (wake_test) {
+        result = wake_appearance_test(window, !strcmp(argv[2], "fast"), argc == 4 ? argv[3] : NULL);
+    } else if (testing) {
         result = layout(window) ? self_test(window, argc == 3 ? argv[2] : NULL) : 1;
     } else {
         frame_pacing_start(window);
@@ -322,6 +441,7 @@ int main(int argc, char **argv) {
             update((float)(now-previous_time));
             previous_time = now;
             draw();
+            draw_view_cube(window);
             glfwSwapBuffers(window);
         }
         frame_pacing_stop();

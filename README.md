@@ -4,9 +4,11 @@
 
 An interactive water simulation written in C using GLFW and OpenGL 3.2 Core. Drop ripples into a tiled pool, drag the floating sphere, or orbit the camera below the surface. The shaders simulate waves on a 256 × 256 grid and render reflections, refraction, shadows, and caustics. The executable includes its shaders and textures.
 
+At low speed the sphere leaves a faint wake. During a fast tow the strongest crests form along its sides. Click TOP on the view cube for an overhead view, or drag the cube to orbit. [Synchronized before/after video](experiments/sphere-wake/bow-fast.mp4) · [Laboratory reference and comparison](experiments/sphere-wake/bow.md)
+
 ## Run on macOS
 
-For an Apple Silicon Mac running macOS 14 or later, download the ZIP, extract it, and open `water.app`. The release build is ad hoc signed and has not been notarized by Apple. [Download the latest release](https://github.com/ArtomStatsenko/opengl-water/releases/latest)
+Build the current water simulation and view cube from this checkout using the commands below, then run `open build/water.app`. The prebuilt [v1.0.1 download](https://github.com/ArtomStatsenko/opengl-water/releases/tag/v1.0.1) contains the original native port.
 
 ## Build from source
 
@@ -26,15 +28,29 @@ The test needs a graphical session with OpenGL. On macOS, run `open build/water.
 | --- | --- |
 | Click or drag on the water | Make ripples |
 | Drag the sphere | Move it through the water |
+| Click a labeled face of the view cube | Look straight at that side. Select TOP for an overhead view |
+| Click an edge or corner of the view cube | Look along the corresponding diagonal |
+| Drag the view cube | Orbit the pool from any camera angle |
 | Drag the background | Orbit the camera above or below the surface |
 | Space | Pause or resume the simulation |
 | G | Toggle gravity and buoyancy for the sphere |
 | L | Aim the light from the camera. Hold while orbiting to move the light with the camera |
 | Esc | Close the window |
 
-## Performance at 1760 × 1440
+## Surface wake measurements
 
-Both demos rendered at 1760 × 1440 physical pixels with 4× MSAA on the same M2 Pro MacBook Pro, plugged into AC power, using its built-in 120 Hz ProMotion display and macOS 27.2.1. The browser original ran in Chrome 158.0.8127.108 using ANGLE’s Metal backend.
+The current native build ran on an M2 Pro on battery power at 1760 × 1440 with 4× MSAA. Both strokes used the TOP camera and the visible view cube.
+
+| Stroke | Render time (ms) | Submitted FPS | Window FPS | Unseen / submitted | CPU (% of one core) | Memory (MiB) | GPU above background (W) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Slow | 3.75 | 120.02 | 60.00 | 1,154 / 2,306 | 8.0 | 329 | 0.52 |
+| Fast | 3.65 | 120.00 | 60.00 | 1,152 / 2,306 | 7.9 | 330 | 0.57 |
+
+[Current build on M2 Pro](experiments/sphere-wake/current.md) · [Wake stages, videos and data](experiments/sphere-wake/README.md) · [Frame pacing](experiments/sphere-wake/frame-pacing.md) · [GPU and energy above background](experiments/sphere-wake/power.md) · [SPlisHSPlasH particle benchmark](experiments/splishsplash/README.md)
+
+## Original native release and Chrome at 1760 × 1440
+
+The original native release and browser demo rendered at 1760 × 1440 physical pixels with 4× MSAA on the same M2 Pro MacBook Pro, plugged into AC power, using its built-in 120 Hz ProMotion display and macOS 27.2.1. The browser original ran in Chrome 158.0.8127.108 using ANGLE’s Metal backend.
 
 | Metric | Native C (GLFW + OpenGL) | Browser original (Chrome) |
 | --- | ---: | ---: |
@@ -52,7 +68,9 @@ Resource measurements came from four separate 30-second runs per version with sc
 
 On macOS 14 and later, a window-specific `CADisplayLink` requests 120 Hz. Buffer swaps return without waiting for a second refresh interval. The display link pauses when the simulation is paused or the window is minimized. Other systems use GLFW’s swap interval for VSync. Actual frame rate depends on the display and power mode. [Apple’s frame-rate documentation](https://developer.apple.com/documentation/quartzcore/cadisplaylink/preferredframeraterange)
 
-## Visual comparison
+[Frame traces, resource samples and per-run statistics](experiments/chrome/README.md)
+
+## Original release visual comparison
 
 The rendering and interaction test on M2 Pro covers views above and below water, ripples, pausing, sphere dragging, gravity, camera movement, and lighting. For the image comparison, both demos started with the same 20 ripples and rendered a frame after 20 simulation updates. At 1760 × 1440, the mean absolute RGB difference was 0.48 on a 0–255 scale across 895,407 scene pixels. The comparison excluded the help panel and background pixels whose RGB channels were all 14 or below in both images.
 

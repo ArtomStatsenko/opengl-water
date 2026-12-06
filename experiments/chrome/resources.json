@@ -1,0 +1,295 @@
+{
+  "overall": {
+    "C": {
+      "system_W": 13.847924558533837,
+      "device_GPU_pct": 50.512719826314715,
+      "CPU_pct": 6.96832297137177,
+      "physical_MiB": 322.53069360735196,
+      "fps": 119.99757794351527,
+      "total_J_30": 415.4377367560151,
+      "num_runs": 4
+    },
+    "Chrome": {
+      "system_W": 15.380564931269223,
+      "device_GPU_pct": 59.46230050132703,
+      "CPU_pct": 44.48413721260896,
+      "physical_MiB": 396.75584753080864,
+      "fps": 119.9979334917986,
+      "total_J_30": 461.4169479380767,
+      "num_runs": 4
+    },
+    "idle": {
+      "system_W": 12.423262682963538,
+      "device_GPU_pct": 19.675512514655935,
+      "CPU_pct": 0.0,
+      "physical_MiB": 0.0,
+      "fps": 0.0,
+      "total_J_30": 372.69788048890615,
+      "num_runs": 3
+    }
+  },
+  "runs": {
+    "idle-0": {
+      "fps": 0,
+      "interval_count": 0,
+      "seconds": 20.01671212999645,
+      "system_W": 9.781038160362817,
+      "device_GPU_pct": 0.0,
+      "CPU_pct": 0.0,
+      "physical_MiB": 0.0,
+      "meta": null
+    },
+    "C-static1": {
+      "fps": 119.99899658439041,
+      "interval_count": 3600,
+      "seconds": 30.000627419998636,
+      "system_W": 14.912895084449836,
+      "device_GPU_pct": 49.5839614335296,
+      "CPU_pct": 7.201655634574386,
+      "physical_MiB": 322.24870270106146,
+      "meta": {
+        "processes": 1,
+        "motion": 0,
+        "framebuffer": [
+          1760,
+          1440
+        ],
+        "samples": 4,
+        "focused": true
+      }
+    },
+    "Chrome-static1": {
+      "fps": 120.00013329646654,
+      "interval_count": 3601,
+      "seconds": 30.005024330006563,
+      "system_W": 15.64766224884501,
+      "device_GPU_pct": 58.88317403090754,
+      "CPU_pct": 46.35002407277487,
+      "physical_MiB": 401.9839784031869,
+      "meta": {
+        "changes": [],
+        "focused": true,
+        "visible": true,
+        "viewport": [
+          1200,
+          720
+        ],
+        "dpr": 2,
+        "size": [
+          1760,
+          1440
+        ],
+        "aa": 4,
+        "error": 0,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+        "version": "158.0.8127.108",
+        "types": [
+          "browser",
+          "renderer",
+          "renderer",
+          "renderer",
+          "GPU",
+          "network.mojom.NetworkService",
+          "storage.mojom.StorageService"
+        ],
+        "processes": 7,
+        "clock_bracket_ms": 20.37566999939736,
+        "chrome_cpu_s": 13.925326000000002
+      }
+    },
+    "Chrome-motion1": {
+      "fps": 119.99200053329778,
+      "interval_count": 3600,
+      "seconds": 30.004006830000435,
+      "system_W": 15.443462398443963,
+      "device_GPU_pct": 61.149683182329426,
+      "CPU_pct": 41.380547616012585,
+      "physical_MiB": 389.67205095878114,
+      "meta": {
+        "changes": [],
+        "focused": true,
+        "visible": true,
+        "viewport": [
+          1200,
+          720
+        ],
+        "dpr": 2,
+        "size": [
+          1760,
+          1440
+        ],
+        "aa": 4,
+        "error": 0,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+        "version": "158.0.8127.108",
+        "types": [
+          "browser",
+          "renderer",
+          "renderer",
+          "renderer",
+          "GPU",
+          "network.mojom.NetworkService",
+          "storage.mojom.StorageService"
+        ],
+        "processes": 7,
+        "clock_bracket_ms": 14.69317000254523,
+        "chrome_cpu_s": 12.434527999999998
+      }
+    },
+    "C-motion1": {
+      "fps": 119.99998131052777,
+      "interval_count": 3601,
+      "seconds": 30.00237288000062,
+      "system_W": 13.447166522794308,
+      "device_GPU_pct": 50.56672686950426,
+      "CPU_pct": 6.895655691217305,
+      "physical_MiB": 326.07104973353114,
+      "meta": {
+        "processes": 1,
+        "motion": 1,
+        "framebuffer": [
+          1760,
+          1440
+        ],
+        "samples": 4,
+        "focused": true
+      }
+    },
+    "idle-1": {
+      "fps": 0,
+      "interval_count": 0,
+      "seconds": 20.002313210003194,
+      "system_W": 15.386611206543627,
+      "device_GPU_pct": 42.73171270499742,
+      "CPU_pct": 0.0,
+      "physical_MiB": 0.0,
+      "meta": null
+    },
+    "Chrome-static2": {
+      "fps": 119.9988000120118,
+      "interval_count": 3600,
+      "seconds": 30.002226420001534,
+      "system_W": 15.386803340210838,
+      "device_GPU_pct": 58.315888713968356,
+      "CPU_pct": 47.10623655775769,
+      "physical_MiB": 399.8182723939133,
+      "meta": {
+        "changes": [],
+        "focused": true,
+        "visible": true,
+        "viewport": [
+          1200,
+          720
+        ],
+        "dpr": 2,
+        "size": [
+          1760,
+          1440
+        ],
+        "aa": 4,
+        "error": 0,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+        "version": "158.0.8127.108",
+        "types": [
+          "browser",
+          "renderer",
+          "renderer",
+          "renderer",
+          "GPU",
+          "network.mojom.NetworkService",
+          "storage.mojom.StorageService"
+        ],
+        "processes": 7,
+        "clock_bracket_ms": 16.373579992505256,
+        "chrome_cpu_s": 14.147160999999999
+      }
+    },
+    "C-static2": {
+      "fps": 119.99598918554545,
+      "interval_count": 3601,
+      "seconds": 30.002660089994606,
+      "system_W": 13.628581084822219,
+      "device_GPU_pct": 50.93327501214942,
+      "CPU_pct": 6.892248726604068,
+      "physical_MiB": 321.08719195692055,
+      "meta": {
+        "processes": 1,
+        "motion": 0,
+        "framebuffer": [
+          1760,
+          1440
+        ],
+        "samples": 4,
+        "focused": true
+      }
+    },
+    "C-motion2": {
+      "fps": 119.99534473911397,
+      "interval_count": 3601,
+      "seconds": 30.001671250000072,
+      "system_W": 13.403109196668169,
+      "device_GPU_pct": 50.966868552030796,
+      "CPU_pct": 6.883744158085844,
+      "physical_MiB": 320.71578500778725,
+      "meta": {
+        "processes": 1,
+        "motion": 1,
+        "framebuffer": [
+          1760,
+          1440
+        ],
+        "samples": 4,
+        "focused": true
+      }
+    },
+    "Chrome-motion2": {
+      "fps": 120.00080000534528,
+      "interval_count": 3600,
+      "seconds": 30.00502100000449,
+      "system_W": 15.044334414896417,
+      "device_GPU_pct": 59.50040640248138,
+      "CPU_pct": 43.099879710126075,
+      "physical_MiB": 395.5491335800393,
+      "meta": {
+        "changes": [],
+        "focused": true,
+        "visible": true,
+        "viewport": [
+          1200,
+          720
+        ],
+        "dpr": 2,
+        "size": [
+          1760,
+          1440
+        ],
+        "aa": 4,
+        "error": 0,
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)",
+        "version": "158.0.8127.108",
+        "types": [
+          "browser",
+          "renderer",
+          "renderer",
+          "renderer",
+          "GPU",
+          "network.mojom.NetworkService",
+          "storage.mojom.StorageService"
+        ],
+        "processes": 7,
+        "clock_bracket_ms": 14.478999995510094,
+        "chrome_cpu_s": 12.948589
+      }
+    },
+    "idle-2": {
+      "fps": 0,
+      "interval_count": 0,
+      "seconds": 20.073116669998853,
+      "system_W": 12.105166705527363,
+      "device_GPU_pct": 16.320863172913278,
+      "CPU_pct": 0.0,
+      "physical_MiB": 0.0,
+      "meta": null
+    }
+  }
+}

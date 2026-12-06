@@ -1,16 +1,21 @@
 // WebGL Water, adapted from Evan Wallace's MIT-licensed renderer and simulation.
 #define GLAD_GL_IMPLEMENTATION
 #include "mesh.h"
+#include "view_cube.h"
 #include "render.h"
 #include "resources.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <jpeglib.h>
 
 enum { WATER_SIZE = 256, CAUSTIC_SIZE = 1024 };
 static Mesh quad, surface, pool, ball;
-static GLuint framebuffer, state[2], current, caustics, tiles, sky, help;
+static GLuint cube_program, cube_labels;
+static GLint cube_rotation, cube_hover;
+static GLuint framebuffer, state[2], current, normal_map, caustics, tiles, sky, help;
 static GLuint drop_program, step_program, normal_program, displace_program;
+static GLuint ripple_program, fine_state[2], fine_index;
 static GLuint pool_program, surface_program[2], ball_program, caustic_program, help_program;
 
 static GLuint compile(GLenum stage, const char *label, const char *common,
@@ -120,9 +125,10 @@ void render_init(void) {
     ball = make_sphere();
 
     drop_program = program("drop", pass_vert, drop_frag, "", "", "");
-    step_program = program("waves", pass_vert, step_frag, "", "", "");
+    step_program = program("waves", pass_vert, step_frag, "", section_glsl, "");
+    ripple_program = program("dispersive waterline waves", pass_vert, ripples_frag, "", section_glsl, "");
     normal_program = program("normals", pass_vert, normal_frag, "", "", "");
-    displace_program = program("displacement", pass_vert, displace_frag, "", "", "");
+    displace_program = program("displacement", pass_vert, displace_frag, "", section_glsl, "");
     surface_program[0] = program("surface", surface_vert, surface_frag, "", scene_glsl, "");
     surface_program[1] = program("underwater", surface_vert, surface_frag, "", scene_glsl, "#define UNDERWATER\n");
     pool_program = program("pool", pool_vert, pool_frag, scene_glsl, scene_glsl, "");
@@ -131,9 +137,23 @@ void render_init(void) {
     help_program = program("help", pass_vert,
         "in vec2 coord; uniform sampler2D panel; void main() { color = texture(panel, coord); }", "", "", "");
 
+    cube_program = program("view cube", pass_vert, view_cube_frag, "", "", "");
+    cube_rotation = glGetUniformLocation(cube_program, "rotation");
+    cube_hover = glGetUniformLocation(cube_program, "hover");
+    cube_labels = texture(GL_TEXTURE_2D, GL_CLAMP_TO_EDGE);
+    upload_jpeg(GL_TEXTURE_2D, view_cube_labels_jpg, sizeof(view_cube_labels_jpg));
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+
     glGenFramebuffers(1, &framebuffer);
     state[0] = render_texture(GL_RGBA32F, WATER_SIZE);
     state[1] = render_texture(GL_RGBA32F, WATER_SIZE);
+    for (int i = 0; i < 2; i++) {
+        fine_state[i] = render_texture(GL_RG32F, WATER_SIZE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT);
+    }
+    normal_map = render_texture(GL_RGBA32F, WATER_SIZE);
     caustics = render_texture(GL_RGBA8, CAUSTIC_SIZE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -175,22 +195,55 @@ void water_drop(float x, float z, float radius, float strength) {
     advance();
 }
 
-void water_displace(const vec3 previous, const Scene *s) {
-    glUseProgram(displace_program);
-    glUniform3fv(glGetUniformLocation(displace_program, "oldCenter"), 1, previous);
-    glUniform3fv(glGetUniformLocation(displace_program, "newCenter"), 1, s->center);
-    glUniform1f(glGetUniformLocation(displace_program, "radius"), s->radius);
-    advance();
+void water_update(const vec3 previous, const vec3 center, float radius, float dt) {
+    const GLuint passes[] = {displace_program, step_program};
+    for (int i = 0; i < 2; i++) {
+        GLuint p = passes[i];
+        glUseProgram(p);
+        glUniform3fv(glGetUniformLocation(p, "oldCenter"), 1, previous);
+        glUniform3fv(glGetUniformLocation(p, "newCenter"), 1, center);
+        glUniform1f(glGetUniformLocation(p, "radius"), radius);
+        glUniform1f(glGetUniformLocation(p, "dt"), dt);
+        advance();
+    }
 }
 
-void water_step(void) {
-    glUseProgram(step_program);
-    advance();
+void water_ripples(const vec3 previous, const vec3 center, float radius, float elapsed) {
+    int steps = (int)ceilf(elapsed * 110.f);
+    if (steps < 1) return;
+    // Alternate the aft ripples by distance travelled along the waterline.
+    // Keeping phase on the CPU avoids evaluating a sine per water-grid sample.
+    static float wakePhase;
+    float distance = hypotf(center[0] - previous[0], center[2] - previous[2]);
+    float phaseStep = 6.2831853f * distance / (2.f * radius * steps);
+    glUseProgram(ripple_program);
+    GLint pulse = glGetUniformLocation(ripple_program, "wakePulse");
+    glUniform1f(glGetUniformLocation(ripple_program, "dt"), elapsed/steps);
+    glUniform1f(glGetUniformLocation(ripple_program, "radius"), radius);
+    vec3 start, end;
+    vec3_dup(start, previous);
+    for (int i = 1; i <= steps; i++) {
+        for (int axis = 0; axis < 3; axis++)
+            end[axis] = previous[axis] + ((float)i/steps)*(center[axis]-previous[axis]);
+        glUniform1f(pulse, sinf(wakePhase + .5f * phaseStep));
+        wakePhase = fmodf(wakePhase + phaseStep, 6.2831853f);
+        glUniform3fv(glGetUniformLocation(ripple_program, "oldCenter"), 1, start);
+        glUniform3fv(glGetUniformLocation(ripple_program, "newCenter"), 1, end);
+        target(fine_state[1-fine_index], WATER_SIZE);
+        bind_texture(0, GL_TEXTURE_2D, fine_state[fine_index]);
+        mesh_draw(quad);
+        fine_index = 1-fine_index;
+        vec3_dup(start, end);
+    }
 }
 
 void water_normals(void) {
     glUseProgram(normal_program);
-    advance();
+    glUniform1i(glGetUniformLocation(normal_program, "fineState"), 1);
+    bind_texture(1, GL_TEXTURE_2D, fine_state[fine_index]);
+    target(normal_map, WATER_SIZE);
+    bind_texture(0, GL_TEXTURE_2D, state[current]);
+    mesh_draw(quad);
 }
 
 float water_height(int x, int y) {
@@ -212,7 +265,7 @@ static void scene_uniforms(GLuint p, const Scene *s) {
 void render_caustics(const Scene *s) {
     target(caustics, CAUSTIC_SIZE);
     glClear(GL_COLOR_BUFFER_BIT);
-    bind_texture(0, GL_TEXTURE_2D, state[current]);
+    bind_texture(0, GL_TEXTURE_2D, normal_map);
     scene_uniforms(caustic_program, s);
     mesh_draw(surface);
 }
@@ -221,7 +274,7 @@ void render_frame(const Scene *s) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, s->scene_pixels, s->fb_height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    bind_texture(0, GL_TEXTURE_2D, state[current]);
+    bind_texture(0, GL_TEXTURE_2D, normal_map);
     bind_texture(1, GL_TEXTURE_2D, tiles);
     bind_texture(2, GL_TEXTURE_CUBE_MAP, sky);
     bind_texture(3, GL_TEXTURE_2D, caustics);
@@ -245,4 +298,20 @@ void render_frame(const Scene *s) {
     bind_texture(0, GL_TEXTURE_2D, help);
     glUseProgram(help_program);
     mesh_draw(quad);
+}
+
+void render_view_cube(const ViewCube *cube, int width, int height, int pixel_width,
+                      int pixel_height, const vec3 hover) {
+    if (!cube->size) return;
+    float scale_x = (float)pixel_width / width, scale_y = (float)pixel_height / height;
+    glViewport((int)lroundf(cube->left*scale_x), (int)lroundf((height-cube->top-cube->size)*scale_y),
+               (int)lroundf(cube->size*scale_x), (int)lroundf(cube->size*scale_y));
+    glUseProgram(cube_program);
+    glUniformMatrix4fv(cube_rotation, 1, GL_FALSE, &cube->rotation[0][0]);
+    glUniform3fv(cube_hover, 1, hover);
+    bind_texture(0, GL_TEXTURE_2D, cube_labels);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    mesh_draw(quad);
+    glDisable(GL_BLEND);
 }
