@@ -1,5 +1,7 @@
 # OpenGL Water
 
+![A sphere is dragged through the pool, sending ripples across the water.](docs/sphere-ripples.gif)
+
 An interactive water simulation written in C using GLFW and OpenGL 3.2 Core. Drop ripples into a tiled pool, drag the floating sphere, or orbit the camera below the surface. The shaders simulate waves on a 256 × 256 grid and render reflections, refraction, shadows, and caustics. The executable includes its shaders and textures.
 
 ## Run on macOS
