@@ -16,6 +16,7 @@ static GLint cube_rotation, cube_hover;
 static GLuint framebuffer, state[2], current, normal_map, caustics, tiles, sky, help;
 static GLuint drop_program, step_program, normal_program, displace_program;
 static GLuint ripple_program, fine_state[2], fine_index;
+static GLuint float_program, float_sample;
 static GLuint pool_program, surface_program[2], ball_program, caustic_program, help_program;
 
 static GLuint compile(GLenum stage, const char *label, const char *common,
@@ -128,6 +129,8 @@ void render_init(void) {
     step_program = program("waves", pass_vert, step_frag, "", section_glsl, "");
     ripple_program = program("dispersive waterline waves", pass_vert, ripples_frag, "", section_glsl, "");
     normal_program = program("normals", pass_vert, normal_frag, "", "", "");
+    float_program = program("sphere water sample", pass_vert, float_sample_frag, "", "", "");
+    glUniform1i(glGetUniformLocation(float_program, "fineState"), 1);
     displace_program = program("displacement", pass_vert, displace_frag, "", section_glsl, "");
     surface_program[0] = program("surface", surface_vert, surface_frag, "", scene_glsl, "");
     surface_program[1] = program("underwater", surface_vert, surface_frag, "", scene_glsl, "#define UNDERWATER\n");
@@ -148,6 +151,7 @@ void render_init(void) {
     glGenFramebuffers(1, &framebuffer);
     state[0] = render_texture(GL_RGBA32F, WATER_SIZE);
     state[1] = render_texture(GL_RGBA32F, WATER_SIZE);
+    float_sample = render_texture(GL_RGBA32F, 1);
     for (int i = 0; i < 2; i++) {
         fine_state[i] = render_texture(GL_RG32F, WATER_SIZE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT);
@@ -253,6 +257,17 @@ float water_height(int x, int y) {
     target(state[current], WATER_SIZE);
     glReadPixels(x, y, 1, 1, GL_RGBA, GL_FLOAT, rgba);
     return rgba[0];
+}
+
+void water_at_sphere(vec4 sample, const vec3 center, float radius) {
+    target(float_sample, 1);
+    bind_texture(0, GL_TEXTURE_2D, state[current]);
+    bind_texture(1, GL_TEXTURE_2D, fine_state[fine_index]);
+    glUseProgram(float_program);
+    glUniform2f(glGetUniformLocation(float_program, "centerXZ"), center[0], center[2]);
+    glUniform1f(glGetUniformLocation(float_program, "radius"), radius);
+    mesh_draw(quad);
+    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, sample);
 }
 
 static void scene_uniforms(GLuint p, const Scene *s) {

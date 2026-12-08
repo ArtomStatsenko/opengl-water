@@ -17,3 +17,5 @@ void water_normals(void);
 void render_caustics(const Scene *scene);
 void render_frame(const Scene *scene);
 float water_height(int x, int y);
+// Mean X velocity, surface height, and Z velocity around the sphere's waterline.
+void water_at_sphere(vec4 sample, const vec3 center, float radius);

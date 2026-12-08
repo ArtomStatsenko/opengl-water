@@ -35,13 +35,28 @@ The test needs a graphical session with OpenGL. On macOS, run `open build/water.
 | Hold Left / Right | Tilt the pool up to 5°. Release to bring it level |
 | Hold A / D | Shift the pool sideways. Release to return it to the center |
 | Space | Pause or resume the simulation |
-| G | Toggle gravity and buoyancy for the sphere |
+| G | Release or hold the sphere. When free, it rides the local water level and drifts with the current |
 | L | Aim the light from the camera. Hold while orbiting to move the light with the camera |
 | Esc | Close the window |
 
 Click FRONT on the view cube and hold an arrow key. Release it and watch the waterline rise and fall against the tiles after the pool returns to level. Tap A or D to send a wave across the pool and watch it reflect from the opposite wall. Both motions drive the existing height-field grid.
 
-![Front view of the pool tilting and returning to level. The water keeps sloshing from side to side after the walls stop moving.](docs/pool-sloshing-front.gif)
+Press G to release the sphere. In the front view below, it rises with a crest and drifts across the tiles as the pool returns to level. In calm water it floats half submerged.
+
+![Front view with G on. The pool tilts and returns to level while the waves continue to lift and carry the white sphere from side to side.](docs/pool-sloshing-front.gif)
+
+## Wave-driven sphere at 1760 × 1440
+
+The pool rocked in both modes on an Apple M2 Pro with 4× MSAA and a 120 FPS target. It switched tilt direction every 0.8 seconds. ScreenCaptureKit counted unique frames delivered to the window in three 9.6-second captures per mode.
+
+| Metric | Held sphere (G off) | Free sphere (G on) |
+| --- | ---: | ---: |
+| Unique window FPS | 120.00 | 120.00 |
+| Submitted frames missing from capture | 0 of 3,456 | 0 of 3,456 |
+| Window interval, mean / 95th percentile (ms) | 8.33 / 9.31 | 8.33 / 9.32 |
+| Render time, mean / 95th percentile (ms) | 1.71 / 1.84 | 1.78 / 2.06 |
+
+The free sphere moved about 0.45 of its diameter horizontally and 0.19 vertically, measured relative to the pool. [Method and results](experiments/tank-motion/floating-sphere.md) · [Frame IDs, trajectories and render timings](experiments/tank-motion/floating-sphere-raw.zip)
 
 ## Stationary and rocking pool at 1760 × 1440
 

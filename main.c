@@ -20,6 +20,7 @@ static float towDip;
 static float pitch = -25.f, yaw = -200.5f;
 static const float radians = .017453292519943295f;
 static float tank_roll, tank_x, tank_speed;
+static float water_sample_in;
 static int tilt_input, slide_input;
 static int scene_width, window_height;
 static double last_x, last_y;
@@ -175,7 +176,11 @@ static void key(GLFWwindow *window, int code, int scancode, int action, int mods
     }
     if (action != GLFW_PRESS) return;
     if (code == GLFW_KEY_SPACE) paused = !paused;
-    if (code == GLFW_KEY_G) gravity = !gravity;
+    if (code == GLFW_KEY_G) {
+        gravity = !gravity;
+        water_sample_in = 0;
+        memset(velocity, 0, sizeof(velocity));
+    }
     if (code == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
 }
 
@@ -197,19 +202,36 @@ static void move_tank(float dt, vec2 acceleration) {
     acceleration[1] = -7.f*c + ax*s;
 }
 
-static void update(float dt) {
-    if (dt <= 0 || dt > 1 || paused) return;
-    if (gravity && drag != MOVE_BALL) {
-        float submerged = clamp((scene.radius-scene.center[1])/(2*scene.radius), 0, 1);
-        velocity[1] -= 4.f * dt * (1.f-1.1f*submerged);
-        float damping = 1.f-submerged*dt*vec3_len(velocity);
-        vec3_scale(velocity, velocity, damping);
-        for (int i = 0; i < 3; ++i) scene.center[i] += dt*velocity[i];
-        if (scene.center[1] < scene.radius-1.f) {
-            scene.center[1] = scene.radius-1.f;
-            velocity[1] = fabsf(velocity[1])*.7f;
+static void float_sphere(float dt, const vec2 acceleration) {
+    static vec4 water;
+    water_sample_in -= dt;
+    if (water_sample_in <= 0) {
+        water_at_sphere(water, scene.center, scene.radius);
+        water_sample_in = 1.f/30;
+    }
+    float depth = clamp(.5f + (water[1]-scene.center[1])/(2*scene.radius), 0, 1);
+    float immersed_volume = depth*depth*(3.f-2.f*depth);
+    // A half-submerged sphere displaces its own weight at rest.
+    float weight = 1.f-2.f*immersed_volume;
+    velocity[0] += acceleration[0]*weight*dt;
+    velocity[1] += acceleration[1]*weight*dt;
+    float drag_fraction = -expm1f(-7.f*immersed_volume*dt);
+    velocity[0] += (water[0]-velocity[0])*drag_fraction;
+    velocity[2] += (water[2]-velocity[2])*drag_fraction;
+    velocity[1] *= 1.f-drag_fraction;
+    for (int i=0; i<3; ++i) {
+        scene.center[i] += dt*velocity[i];
+        if (scene.center[i] < scene.radius-1.f) {
+            scene.center[i] = scene.radius-1.f;
+            velocity[i] = fabsf(velocity[i])*.5f;
+        } else if (i != 1 && scene.center[i] > 1.f-scene.radius) {
+            scene.center[i] = 1.f-scene.radius;
+            velocity[i] = -fabsf(velocity[i])*.5f;
         }
     }
+}
+
+static void tow_sphere(float dt) {
     // A surface-towed sphere rides lower at speed (KAUST Fig. 3b-d).
     const float vx = (scene.center[0]-previous[0])/dt, vz = (scene.center[2]-previous[2])/dt;
     const float restY = scene.center[1] + towDip;
@@ -218,10 +240,21 @@ static void update(float dt) {
     const float targetDip = scene.radius * atSurface * fminf(.34f, .30f*froudeSquared);
     towDip += (targetDip-towDip) * (1.f-expf(-dt/.12f));
     scene.center[1] = fmaxf(scene.radius-1.f, restY-towDip);
+}
+
+static void update(float dt) {
+    if (dt <= 0 || dt > 1 || paused) return;
     // The explicit pressure step on a 256-square pool needs short, bounded timesteps.
     float elapsed = fminf(dt, .05f);
     vec2 acceleration;
     move_tank(elapsed, acceleration);
+    if (gravity && drag != MOVE_BALL) {
+        towDip = 0;
+        float_sphere(elapsed, acceleration);
+    } else {
+        water_sample_in = 0;
+        tow_sphere(dt);
+    }
     int steps = (int)ceilf(elapsed * 340.f);
     vec3 start, end;
     vec3_dup(start, previous);
@@ -445,14 +478,62 @@ static int slosh_test(GLFWwindow *window) {
     return 0;
 }
 
+static int floating_ball_test(GLFWwindow *window) {
+    CHECK(layout(window));
+    key(window, GLFW_KEY_G, 0, GLFW_PRESS, 0);
+    vec3 rest;
+    vec3_dup(rest,scene.center);
+    for (int i=0; i<24; ++i) update(1.f/120);
+    CHECK(vec3_len(velocity)<.0001f);
+
+    // A wave arriving diagonally in a level pool must lift and carry the ball.
+    water_drop(-.88f,-.28f,.21f,.14f);
+    float lift=0, drift_x=0, drift_z=0;
+    for (int i=0; i<180; ++i) {
+        update(1.f/120);
+        lift=fmaxf(lift,scene.center[1]-rest[1]);
+        drift_x=fmaxf(drift_x,scene.center[0]-rest[0]);
+        drift_z=fmaxf(drift_z,scene.center[2]-rest[2]);
+    }
+    printf("Level-pool wave: lift %.4f, drift x %.4f z %.4f\n",lift,drift_x,drift_z);
+    CHECK(lift>.005f && drift_x>.005f && drift_z>.005f);
+
+    float high=-1,low=1,fastest=0,slowest=0;
+    double height_agreement=0, flow_agreement=0;
+    for (int i=0; i<840; ++i) {
+        tilt_input=i<180;
+        update(1.f/120);
+        CHECK(fabsf(scene.center[0])<=1.f-scene.radius && fabsf(scene.center[2])<=1.f-scene.radius);
+        if (i>=330 && i%6==0) {
+            vec4 sample;
+            water_at_sphere(sample,scene.center,scene.radius);
+            high=fmaxf(high,scene.center[1]);
+            low=fminf(low,scene.center[1]);
+            fastest=fmaxf(fastest,velocity[0]);
+            slowest=fminf(slowest,velocity[0]);
+            height_agreement+=sample[1]*scene.center[1];
+            flow_agreement+=sample[0]*velocity[0];
+        }
+    }
+    printf("After rocking: y %.4f to %.4f, vx %.4f to %.4f\n",low,high,slowest,fastest);
+    CHECK(low<-.005f && high>.005f && slowest<-.015f && fastest>.015f);
+    CHECK(height_agreement>0 && flow_agreement>0);
+    key(window, GLFW_KEY_G, 0, GLFW_PRESS, 0);
+    vec3_dup(rest,scene.center);
+    for (int i=0; i<36; ++i) update(1.f/120);
+    CHECK(!gravity && !memcmp(rest,scene.center,sizeof(rest)) && glGetError()==GL_NO_ERROR);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     bool testing = (argc == 2 || argc == 3) && !strcmp(argv[1], "--self-test");
     bool slosh = argc == 2 && !strcmp(argv[1], "--slosh-test");
+    bool floating = argc == 2 && !strcmp(argv[1], "--floating-ball-test");
     bool wake_test = (argc == 3 || argc == 4) && !strcmp(argv[1], "--wake-test") &&
                      (!strcmp(argv[2], "slow") || !strcmp(argv[2], "fast"));
-    bool test_mode = testing || wake_test || slosh;
+    bool test_mode = testing || wake_test || slosh || floating;
     if (argc > 1 && !test_mode) {
-        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm] | --slosh-test]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm] | --slosh-test | --floating-ball-test]\n", argv[0]);
         return 2;
     }
     glfwSetErrorCallback(glfw_error);
@@ -480,9 +561,11 @@ int main(int argc, char **argv) {
     glfwSetMouseButtonCallback(window, mouse);
     glfwSetWindowFocusCallback(window, focus);
     render_init();
-    if (!wake_test && !slosh) seed_water(testing ? 1u : (uint32_t)time(NULL));
+    if (testing || !test_mode) seed_water(testing ? 1u : (uint32_t)time(NULL));
     int result = 0;
-    if (slosh) {
+    if (floating) {
+        result = floating_ball_test(window);
+    } else if (slosh) {
         result = slosh_test(window);
     } else if (wake_test) {
         result = wake_appearance_test(window, !strcmp(argv[2], "fast"), argc == 4 ? argv[3] : NULL);

@@ -71,6 +71,8 @@ endif()
 
 enable_testing()
 add_test(NAME tank-sloshing COMMAND water --slosh-test)
+add_test(NAME wave-driven-sphere COMMAND water --floating-ball-test)
+set_tests_properties(wave-driven-sphere PROPERTIES TIMEOUT 90)
 set_tests_properties(tank-sloshing PROPERTIES TIMEOUT 90)
 add_test(NAME water-interaction-and-render COMMAND water --self-test)
 set_tests_properties(water-interaction-and-render PROPERTIES TIMEOUT 30)
