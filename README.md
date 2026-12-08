@@ -39,7 +39,9 @@ The test needs a graphical session with OpenGL. On macOS, run `open build/water.
 | L | Aim the light from the camera. Hold while orbiting to move the light with the camera |
 | Esc | Close the window |
 
-Click FRONT on the view cube and hold an arrow key. The tiles tilt with the pool as the water settles toward the horizon. Tap A or D to send a wave across the pool and watch it reflect from the opposite wall. Both motions drive the existing height-field grid.
+Click FRONT on the view cube and hold an arrow key. Release it and watch the waterline rise and fall against the tiles after the pool returns to level. Tap A or D to send a wave across the pool and watch it reflect from the opposite wall. Both motions drive the existing height-field grid.
+
+![Front view of the pool tilting and returning to level. The water keeps sloshing from side to side after the walls stop moving.](docs/pool-sloshing-front.gif)
 
 ## Stationary and rocking pool at 1760 × 1440
 
