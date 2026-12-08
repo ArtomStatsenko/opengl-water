@@ -3,7 +3,7 @@
   <g fill="white" font-family="Georgia, serif" font-style="italic" font-weight="bold">
     <text x="140" y="44" text-anchor="middle" font-size="30">OpenGL Water</text>
     <text x="0" y="112" font-size="17">Interactions</text>
-    <text x="0" y="267" font-size="17">Features</text>
+    <text x="0" y="277" font-size="17">Features</text>
   </g>
   <g fill="white" font-family="Arial, sans-serif" font-size="13">
     <text x="0" y="76">Based on Evan Wallace’s WebGL Water</text>
@@ -13,10 +13,11 @@
     <text x="4" y="193">•   Drag the sphere to move it around</text>
     <text x="4" y="211">•   Hold L to aim the light with the camera</text>
     <text x="4" y="229">•   Press G to toggle gravity</text>
-    <text x="4" y="294">•   Raytraced reflections and refractions</text>
-    <text x="4" y="312">•   Analytic ambient occlusion</text>
-    <text x="4" y="330">•   Heightfield water simulation</text>
-    <text x="4" y="348">•   Soft shadows and caustics</text>
+    <text x="4" y="247">•   Tilt with ← / →, shift with A / D</text>
+    <text x="4" y="304">•   Raytraced reflections and refractions</text>
+    <text x="4" y="322">•   Analytic ambient occlusion</text>
+    <text x="4" y="340">•   Heightfield water simulation</text>
+    <text x="4" y="358">•   Soft shadows and caustics</text>
     <text x="0" y="386" font-size="11">Tile texture by zooboing on Flickr</text>
   </g>
 </svg>

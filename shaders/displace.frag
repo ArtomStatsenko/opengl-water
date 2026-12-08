@@ -1,6 +1,7 @@
 // R is elevation. G and B store velocities at the right and far faces of the cell.
 uniform sampler2D state;
 uniform vec2 delta;
+uniform vec2 acceleration; // Effective gravity in the pool's local x/y plane.
 uniform vec3 oldCenter, newCenter;
 uniform float radius, dt;
 in vec2 coord;
@@ -24,7 +25,8 @@ void main() {
   vec2 zFace = vec2(texture(state, coord + vec2(-.5,.5)*delta).g, cell.b);
   vec2 velocity = vec2(texture(state, coord - .5*dt*xFace).g,
                        texture(state, coord - .5*dt*zFace).b);
-  velocity = velocity * exp(-.55*dt) - (7.0*dt/spacing)*grad;
+  velocity = velocity * exp(-.55*dt) + (acceleration.y*dt/spacing)*grad;
+  velocity.x += acceleration.x * dt;
 
   vec2 p = 2.*coord-1.;
   vec3 center = .5*(oldCenter + newCenter);

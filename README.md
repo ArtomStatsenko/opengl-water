@@ -32,21 +32,43 @@ The test needs a graphical session with OpenGL. On macOS, run `open build/water.
 | Click an edge or corner of the view cube | Look along the corresponding diagonal |
 | Drag the view cube | Orbit the pool from any camera angle |
 | Drag the background | Orbit the camera above or below the surface |
+| Hold Left / Right | Tilt the pool up to 5°. Release to bring it level |
+| Hold A / D | Shift the pool sideways. Release to return it to the center |
 | Space | Pause or resume the simulation |
 | G | Toggle gravity and buoyancy for the sphere |
 | L | Aim the light from the camera. Hold while orbiting to move the light with the camera |
 | Esc | Close the window |
 
+Click FRONT on the view cube and hold an arrow key. The tiles tilt with the pool as the water settles toward the horizon. Tap A or D to send a wave across the pool and watch it reflect from the opposite wall. Both motions drive the existing height-field grid.
+
+## Stationary and rocking pool at 1760 × 1440
+
+On an M2 Pro running on battery power, both modes targeted 120 FPS at 1760 × 1440 physical scene pixels with 4× MSAA. The stationary pool kept simulating and rendering. The rocking pool switched between tilt targets of −5° and +5° every 0.8 seconds. Both modes used the same camera view and sphere placement.
+
+| Metric | Stationary pool | Rocking pool |
+| --- | ---: | ---: |
+| Unique frames per second in window capture | 119.72 | 120.00 |
+| Frames submitted per second | 119.99 | 120.01 |
+| Submitted frames missing from capture | 2 of 3,450 | 0 of 3,456 |
+| Window frame interval, mean / 95th percentile (ms) | 8.35 / 9.18 | 8.33 / 9.17 |
+| Mean render time (ms) | 1.76 | 1.76 |
+| GPU activity above background (percentage points) | 40.37 | 40.69 |
+| GPU power above background (W) | 1.024 | 1.025 |
+| Whole-Mac power above background (W) | 6.11 | 5.99 |
+| Whole-Mac energy above background per observed frame (mJ) | 51.1 | 50.0 |
+
+ScreenCaptureKit counted unique frames delivered to the window. Power measurements ran separately, using the same window with a frozen frame before and after each run to estimate background usage. Across four paired runs, the 95% interval for the change in GPU power with rocking was −0.036 to +0.038 W. [Method and per-run results](experiments/tank-motion/README.md) · [Raw measurements](experiments/tank-motion/raw.zip)
+
 ## Surface wake measurements
 
-The current native build ran on an M2 Pro on battery power at 1760 × 1440 with 4× MSAA. Both strokes used the TOP camera and the visible view cube.
+The sphere-wake build (before tank motion was added) ran on an M2 Pro on battery power at 1760 × 1440 with 4× MSAA. Both strokes used the TOP camera and the visible view cube.
 
 | Stroke | Render time (ms) | Submitted FPS | Window FPS | Unseen / submitted | CPU (% of one core) | Memory (MiB) | GPU above background (W) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Slow | 3.75 | 120.02 | 60.00 | 1,154 / 2,306 | 8.0 | 329 | 0.52 |
 | Fast | 3.65 | 120.00 | 60.00 | 1,152 / 2,306 | 7.9 | 330 | 0.57 |
 
-[Current build on M2 Pro](experiments/sphere-wake/current.md) · [Wake stages, videos and data](experiments/sphere-wake/README.md) · [Frame pacing](experiments/sphere-wake/frame-pacing.md) · [GPU and energy above background](experiments/sphere-wake/power.md) · [SPlisHSPlasH particle benchmark](experiments/splishsplash/README.md)
+[Sphere-wake build on M2 Pro](experiments/sphere-wake/current.md) · [Wake stages, videos and data](experiments/sphere-wake/README.md) · [Frame pacing](experiments/sphere-wake/frame-pacing.md) · [GPU and energy above background](experiments/sphere-wake/power.md) · [SPlisHSPlasH particle benchmark](experiments/splishsplash/README.md)
 
 ## Original native release and Chrome at 1760 × 1440
 

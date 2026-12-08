@@ -195,11 +195,13 @@ void water_drop(float x, float z, float radius, float strength) {
     advance();
 }
 
-void water_update(const vec3 previous, const vec3 center, float radius, float dt) {
+void water_update(const vec3 previous, const vec3 center, float radius, float dt, const vec2 acceleration) {
     const GLuint passes[] = {displace_program, step_program};
     for (int i = 0; i < 2; i++) {
         GLuint p = passes[i];
         glUseProgram(p);
+        if (p == displace_program)
+            glUniform2fv(glGetUniformLocation(p, "acceleration"), 1, acceleration);
         glUniform3fv(glGetUniformLocation(p, "oldCenter"), 1, previous);
         glUniform3fv(glGetUniformLocation(p, "newCenter"), 1, center);
         glUniform1f(glGetUniformLocation(p, "radius"), radius);
@@ -256,7 +258,9 @@ float water_height(int x, int y) {
 static void scene_uniforms(GLuint p, const Scene *s) {
     glUseProgram(p);
     glUniformMatrix4fv(glGetUniformLocation(p, "mvp"), 1, GL_FALSE, &s->mvp[0][0]);
-    glUniform3fv(glGetUniformLocation(p, "light"), 1, s->light);
+    float c = s->tank_rotation[0], sn = s->tank_rotation[1];
+    glUniform3f(glGetUniformLocation(p, "light"), c*s->light[0] + sn*s->light[1],
+                -sn*s->light[0] + c*s->light[1], s->light[2]);
     glUniform3fv(glGetUniformLocation(p, "sphereCenter"), 1, s->center);
     glUniform1f(glGetUniformLocation(p, "sphereRadius"), s->radius);
     glUniform3fv(glGetUniformLocation(p, "eye"), 1, s->eye);
@@ -286,6 +290,7 @@ void render_frame(const Scene *s) {
     for (int side = 0; side < 2; ++side) {
         glCullFace(side ? GL_BACK : GL_FRONT);
         scene_uniforms(surface_program[side], s);
+        glUniform2fv(glGetUniformLocation(surface_program[side], "tankRotation"), 1, s->tank_rotation);
         mesh_draw(surface);
     }
     glDisable(GL_CULL_FACE);

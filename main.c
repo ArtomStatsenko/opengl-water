@@ -12,12 +12,15 @@
 #include <time.h>
 
 typedef enum { IDLE, RIPPLE, MOVE_BALL, ORBIT, CUBE_PRESS, CUBE_ORBIT } Drag;
-static Scene scene = {.center = {-.4f, 0.f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3}};
+static Scene scene = {.center = {-.4f, 0.f, .2f}, .radius = .25f, .light = {2.f/3, 2.f/3, -1.f/3},
+                      .tank_rotation = {1, 0}};
 static vec3 previous = {-.4f, 0.f, .2f}, velocity, plane_normal, previous_hit;
 static mat4x4 inverse_mvp;
 static float towDip;
 static float pitch = -25.f, yaw = -200.5f;
 static const float radians = .017453292519943295f;
+static float tank_roll, tank_x, tank_speed;
+static int tilt_input, slide_input;
 static int scene_width, window_height;
 static double last_x, last_y;
 static Drag drag;
@@ -36,7 +39,8 @@ static void camera(void) {
     mat4x4_rotate_X(cube.rotation, cube.rotation, -pitch * radians);
     mat4x4_rotate_Y(cube.rotation, cube.rotation, -yaw * radians);
     mat4x4_mul(view, view, cube.rotation);
-    mat4x4_translate_in_place(view, 0, .5f, 0);
+    mat4x4_translate_in_place(view, tank_x, .5f, 0);
+    mat4x4_rotate_Z(view, view, tank_roll);
     mat4x4_invert(inverse_view, view);
     vec3_dup(scene.eye, inverse_view[3]);
     mat4x4_perspective(projection, 45.f*radians, (float)scene.scene_pixels/scene.fb_height, .01f, 100.f);
@@ -180,6 +184,19 @@ static void focus(GLFWwindow *window, int focused) {
     if (!focused) { drag = IDLE; aiming_light = false; }
 }
 
+static void move_tank(float dt, vec2 acceleration) {
+    tank_roll += (tilt_input*5.f*radians - tank_roll) * -expm1f(-4.f*dt);
+    float ax = 16.f*(slide_input*.09f - tank_x) - 8.f*tank_speed;
+    tank_x += (tank_speed + .5f*ax*dt)*dt;
+    tank_speed += ax*dt;
+    float c = cosf(tank_roll), s = sinf(tank_roll);
+    scene.tank_rotation[0] = c;
+    scene.tank_rotation[1] = s;
+    // Rotate world gravity minus the tank's translational acceleration into the grid.
+    acceleration[0] = -7.f*s - ax*c;
+    acceleration[1] = -7.f*c + ax*s;
+}
+
 static void update(float dt) {
     if (dt <= 0 || dt > 1 || paused) return;
     if (gravity && drag != MOVE_BALL) {
@@ -203,6 +220,8 @@ static void update(float dt) {
     scene.center[1] = fmaxf(scene.radius-1.f, restY-towDip);
     // The explicit pressure step on a 256-square pool needs short, bounded timesteps.
     float elapsed = fminf(dt, .05f);
+    vec2 acceleration;
+    move_tank(elapsed, acceleration);
     int steps = (int)ceilf(elapsed * 340.f);
     vec3 start, end;
     vec3_dup(start, previous);
@@ -210,7 +229,7 @@ static void update(float dt) {
         float t = (float)i / steps;
         for (int axis = 0; axis < 3; ++axis)
             end[axis] = previous[axis] + t * (scene.center[axis] - previous[axis]);
-        water_update(start, end, scene.radius, elapsed / steps);
+        water_update(start, end, scene.radius, elapsed / steps, acceleration);
         vec3_dup(start, end);
     }
     water_ripples(previous, scene.center, scene.radius, elapsed);
@@ -389,12 +408,51 @@ static void glfw_error(int code, const char *message) {
 
 #include "wake_appearance_test.h"
 
+static int slosh_test(GLFWwindow *window) {
+    CHECK(layout(window));
+    previous[1] = scene.center[1] = 1.f;
+    slide_input = 1;
+    for (int i = 0; i < 9; ++i) update(1.f/30);
+    CHECK(water_height(8,128) > .005f && water_height(247,128) < -.005f);
+
+    // Hold the translated tank still and watch a single gauge cross its rest level.
+    for (int i = 0; i < 60; ++i) update(1.f/30);
+    CHECK(fabsf(tank_speed) < .001f);
+    float low = 1, high = -1;
+    for (int i = 0; i < 120; ++i) {
+        update(1.f/30);
+        if (i % 5 == 0) {
+            float h = water_height(8,128);
+            low = fminf(low, h);
+            high = fmaxf(high, h);
+        }
+    }
+    CHECK(low < -.002f && high > .002f);
+    slide_input = 0;
+    tilt_input = 1;
+    for (int i = 0; i < 450; ++i) update(1.f/30);
+    float slope = (water_height(224,128) - water_height(31,128)) / (193.f/128.f);
+    float world_angle = (tank_roll + atanf(slope))/radians;
+    CHECK(fabsf(tank_roll/radians - 5.f) < .01f && fabsf(world_angle) < .3f);
+    float mean = 0;
+    for (int x = 8; x < 256; x += 16) mean += water_height(x,128)/16.f;
+    CHECK(fabsf(mean) < .001f);
+    camera();
+    draw();
+    CHECK(check_frame(NULL) && glGetError() == GL_NO_ERROR);
+    printf("Slosh: gauge range %.4f to %.4f after stop, tank %.2f deg, water %.2f deg to horizon\n",
+           low, high, tank_roll/radians, world_angle);
+    return 0;
+}
+
 int main(int argc, char **argv) {
-    bool testing = argc >= 2 && strcmp(argv[1], "--self-test") == 0;
+    bool testing = (argc == 2 || argc == 3) && !strcmp(argv[1], "--self-test");
+    bool slosh = argc == 2 && !strcmp(argv[1], "--slosh-test");
     bool wake_test = (argc == 3 || argc == 4) && !strcmp(argv[1], "--wake-test") &&
                      (!strcmp(argv[2], "slow") || !strcmp(argv[2], "fast"));
-    if (!wake_test && ((!testing && argc > 1) || argc > 3)) {
-        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm]]\n", argv[0]);
+    bool test_mode = testing || wake_test || slosh;
+    if (argc > 1 && !test_mode) {
+        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm] | --slosh-test]\n", argv[0]);
         return 2;
     }
     glfwSetErrorCallback(glfw_error);
@@ -407,7 +465,7 @@ int main(int argc, char **argv) {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
     glfwWindowHint(GLFW_SAMPLES, 4);
-    glfwWindowHint(GLFW_VISIBLE, (testing || wake_test) ? GLFW_FALSE : GLFW_TRUE);
+    glfwWindowHint(GLFW_VISIBLE, test_mode ? GLFW_FALSE : GLFW_TRUE);
     GLFWwindow *window = glfwCreateWindow(1200, 720, "OpenGL Water – View Cube", NULL, NULL);
     if (!window) { glfwTerminate(); return 1; }
     glfwMakeContextCurrent(window);
@@ -416,15 +474,17 @@ int main(int argc, char **argv) {
         glfwTerminate();
         return 1;
     }
-    if (testing || wake_test) glfwSwapInterval(0);
+    if (test_mode) glfwSwapInterval(0);
     glfwSetKeyCallback(window, key);
     glfwSetCursorPosCallback(window, cursor);
     glfwSetMouseButtonCallback(window, mouse);
     glfwSetWindowFocusCallback(window, focus);
     render_init();
-    if (!wake_test) seed_water(testing ? 1u : (uint32_t)time(NULL));
+    if (!wake_test && !slosh) seed_water(testing ? 1u : (uint32_t)time(NULL));
     int result = 0;
-    if (wake_test) {
+    if (slosh) {
+        result = slosh_test(window);
+    } else if (wake_test) {
         result = wake_appearance_test(window, !strcmp(argv[2], "fast"), argc == 4 ? argv[3] : NULL);
     } else if (testing) {
         result = layout(window) ? self_test(window, argc == 3 ? argv[2] : NULL) : 1;
@@ -436,10 +496,13 @@ int main(int argc, char **argv) {
             if (!frame_pacing_wait(idle)) continue;
             if (idle) previous_time = glfwGetTime();
             if (glfwWindowShouldClose(window)) break;
-            if (!layout(window) || glfwGetWindowAttrib(window, GLFW_ICONIFIED)) continue;
+            if (glfwGetWindowAttrib(window, GLFW_ICONIFIED)) continue;
             double now = glfwGetTime();
+            tilt_input = glfwGetKey(window, GLFW_KEY_LEFT) - glfwGetKey(window, GLFW_KEY_RIGHT);
+            slide_input = glfwGetKey(window, GLFW_KEY_D) - glfwGetKey(window, GLFW_KEY_A);
             update((float)(now-previous_time));
             previous_time = now;
+            if (!layout(window)) continue;
             draw();
             draw_view_cube(window);
             glfwSwapBuffers(window);
