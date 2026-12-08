@@ -4,7 +4,7 @@
 
 An interactive water simulation written in C using GLFW and OpenGL 3.2 Core. Drop ripples into a tiled pool, drag the floating sphere, or orbit the camera below the surface. The shaders simulate waves on a 256 × 256 grid and render reflections, refraction, shadows, and caustics. The executable includes its shaders and textures.
 
-At low speed the sphere leaves a faint wake. During a fast tow the strongest crests form along its sides. Click TOP on the view cube for an overhead view, or drag the cube to orbit. [Synchronized before/after video](experiments/sphere-wake/bow-fast.mp4) · [Laboratory reference and comparison](experiments/sphere-wake/bow.md)
+At low speed the sphere leaves a faint wake. During a fast tow the strongest crests form along its sides. Click TOP on the view cube for an overhead view, or drag the cube to orbit. [Synchronized before/after video](experiments/sphere-wake/bow-fast.mp4) · [Laboratory reference and comparison](experiments/sphere-wake/bow.md) · [Sphere waterline during a fast tow, before and after](experiments/tank-motion/top-waterline.png)
 
 ## Run on macOS
 
@@ -51,12 +51,12 @@ The pool rocked in both modes on an Apple M2 Pro with 4× MSAA and a 120 FPS tar
 
 | Metric | Held sphere (G off) | Free sphere (G on) |
 | --- | ---: | ---: |
-| Unique window FPS | 120.00 | 120.00 |
+| Unique window FPS | 119.98 | 119.99 |
 | Submitted frames missing from capture | 0 of 3,456 | 0 of 3,456 |
-| Window interval, mean / 95th percentile (ms) | 8.33 / 9.31 | 8.33 / 9.32 |
-| Render time, mean / 95th percentile (ms) | 1.71 / 1.84 | 1.78 / 2.06 |
+| Window interval, mean / 95th percentile (ms) | 8.33 / 9.28 | 8.33 / 9.33 |
+| Render time, mean / 95th percentile (ms) | 2.00 / 4.38 | 2.25 / 4.52 |
 
-The free sphere moved about 0.45 of its diameter horizontally and 0.19 vertically, measured relative to the pool. [Method and results](experiments/tank-motion/floating-sphere.md) · [Frame IDs, trajectories and render timings](experiments/tank-motion/floating-sphere-raw.zip)
+The free sphere moved about 0.46 of its diameter horizontally and 0.19 vertically, measured relative to the pool. [Method and results](experiments/tank-motion/floating-sphere.md) · [Frame IDs, trajectories and render timings](experiments/tank-motion/floating-sphere-raw.zip)
 
 ## Stationary and rocking pool at 1760 × 1440
 

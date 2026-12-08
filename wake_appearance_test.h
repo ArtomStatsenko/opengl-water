@@ -15,7 +15,7 @@ static int wake_appearance_test(GLFWwindow *window, bool fast, const char *captu
     const int steps = (int)(.68f * 120.f / speed);
     vec3_dup(scene.center, origin);
     vec3_dup(previous, origin);
-    water_normals();
+    water_normals(&scene);
     draw();
     const size_t bytes = (size_t)width * height * 3;
     unsigned char *flat = malloc(bytes), *moving = malloc(bytes);

@@ -88,7 +88,7 @@ static void move_pointer(double x, double y) {
     if (drag == RIPPLE && fabsf(ray[1]) > 1e-6f) {
         float t = -scene.eye[1]/ray[1];
         water_drop(scene.eye[0]+ray[0]*t, scene.eye[2]+ray[2]*t, .03f, .01f);
-        if (paused) water_normals();
+        if (paused) water_normals(&scene);
     } else if (drag == MOVE_BALL) {
         vec3_sub(offset, previous_hit, scene.eye);
         float denom = vec3_mul_inner(plane_normal, ray);
@@ -100,6 +100,7 @@ static void move_pointer(double x, double y) {
         for (int i = 0; i < 3; ++i)
             scene.center[i] = clamp(scene.center[i], scene.radius-1.f, i == 1 ? 10.f : 1.f-scene.radius);
         vec3_dup(previous_hit, hit);
+        if (paused) water_normals(&scene);
     } else if (drag == ORBIT || drag == CUBE_ORBIT) {
         yaw -= (float)(x-last_x);
         pitch = clamp(pitch-(float)(y-last_y), -89.999f, 89.999f);
@@ -267,7 +268,7 @@ static void update(float dt) {
     }
     water_ripples(previous, scene.center, scene.radius, elapsed);
     vec3_dup(previous, scene.center);
-    water_normals();
+    water_normals(&scene);
 }
 
 static float random_coordinate(uint32_t *seed) {
@@ -281,7 +282,7 @@ static void seed_water(uint32_t seed) {
         float z = random_coordinate(&seed);
         water_drop(x, z, .03f, (i & 1) ? .01f : -.01f);
     }
-    water_normals();
+    water_normals(&scene);
 }
 
 static void draw(void) {
@@ -441,6 +442,35 @@ static void glfw_error(int code, const char *message) {
 
 #include "wake_appearance_test.h"
 
+static int dry_cap_pixels(void) {
+    unsigned char pixels[9*9*3];
+    glReadPixels(scene.scene_pixels/2-4, scene.fb_height/2-4, 9, 9,
+                 GL_RGB, GL_UNSIGNED_BYTE, pixels);
+    int dry = 0;
+    for (size_t i=0; i<sizeof(pixels); i+=3)
+        if (pixels[i]>75 && abs((int)pixels[i]-pixels[i+2])<14) ++dry;
+    return dry;
+}
+
+static int waterline_test(GLFWwindow *window) {
+    pitch = -90.f;
+    yaw = 0;
+    vec3_dup(scene.center,(vec3){0,-.21f,0});
+    CHECK(layout(window));
+    glPixelStorei(GL_PACK_ALIGNMENT,1);
+    // An isolated grid peak inside the solid must not split its exposed white cap.
+    water_drop(0,0,.055f,.16f);
+    water_normals(&scene);
+    draw();
+    CHECK(dry_cap_pixels()==81);
+    // A broad crest that reaches the sphere from outside does cover the cap.
+    water_drop(0,0,.70f,.19f);
+    water_normals(&scene);
+    draw();
+    CHECK(dry_cap_pixels()<5 && glGetError()==GL_NO_ERROR);
+    return 0;
+}
+
 static int slosh_test(GLFWwindow *window) {
     CHECK(layout(window));
     previous[1] = scene.center[1] = 1.f;
@@ -528,12 +558,13 @@ static int floating_ball_test(GLFWwindow *window) {
 int main(int argc, char **argv) {
     bool testing = (argc == 2 || argc == 3) && !strcmp(argv[1], "--self-test");
     bool slosh = argc == 2 && !strcmp(argv[1], "--slosh-test");
+    bool waterline = argc == 2 && !strcmp(argv[1], "--waterline-test");
     bool floating = argc == 2 && !strcmp(argv[1], "--floating-ball-test");
     bool wake_test = (argc == 3 || argc == 4) && !strcmp(argv[1], "--wake-test") &&
                      (!strcmp(argv[2], "slow") || !strcmp(argv[2], "fast"));
-    bool test_mode = testing || wake_test || slosh || floating;
+    bool test_mode = testing || wake_test || slosh || floating || waterline;
     if (argc > 1 && !test_mode) {
-        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm] | --slosh-test | --floating-ball-test]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--self-test [frame.ppm] | --wake-test slow|fast [frame.ppm] | --slosh-test | --floating-ball-test | --waterline-test]\n", argv[0]);
         return 2;
     }
     glfwSetErrorCallback(glfw_error);
@@ -563,7 +594,9 @@ int main(int argc, char **argv) {
     render_init();
     if (testing || !test_mode) seed_water(testing ? 1u : (uint32_t)time(NULL));
     int result = 0;
-    if (floating) {
+    if (waterline) {
+        result = waterline_test(window);
+    } else if (floating) {
         result = floating_ball_test(window);
     } else if (slosh) {
         result = slosh_test(window);

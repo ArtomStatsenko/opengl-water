@@ -243,8 +243,10 @@ void water_ripples(const vec3 previous, const vec3 center, float radius, float e
     }
 }
 
-void water_normals(void) {
+void water_normals(const Scene *scene) {
     glUseProgram(normal_program);
+    glUniform3fv(glGetUniformLocation(normal_program, "sphereCenter"), 1, scene->center);
+    glUniform1f(glGetUniformLocation(normal_program, "sphereRadius"), scene->radius);
     glUniform1i(glGetUniformLocation(normal_program, "fineState"), 1);
     bind_texture(1, GL_TEXTURE_2D, fine_state[fine_index]);
     target(normal_map, WATER_SIZE);

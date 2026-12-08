@@ -13,7 +13,7 @@ void render_init(void);
 void water_drop(float x, float z, float radius, float strength);
 void water_update(const vec3 previous, const vec3 center, float radius, float dt, const vec2 acceleration);
 void water_ripples(const vec3 previous, const vec3 center, float radius, float elapsed);
-void water_normals(void);
+void water_normals(const Scene *scene);
 void render_caustics(const Scene *scene);
 void render_frame(const Scene *scene);
 float water_height(int x, int y);
